@@ -1,0 +1,242 @@
+---
+# HEALTHCHECK — Is this Module 1 seat ready for a student?
+#
+# Read-only. Exit 0 = healthy, non-zero = unhealthy. Target: under 60 seconds.
+#
+# Scope: what the tenant provisioning and its ArgoCD Applications create.
+# Base infrastructure (cluster API, console, nodes) is out of scope — AgnosticD
+# and the cluster CI validate it.
+#
+# Stream it from a provisioned Showroom:
+#   curl -skN "$SHOWROOM/stream/qa/healthcheck"
+#
+# The provisioning gate `rhpds.zt_getting_started.zt_readiness_gate` calls this
+# same endpoint, so a human and the deployer cannot diverge.
+
+- name: ZT OpenShift Getting Started Module 1 health check
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  # Every kubernetes.core.k8s* call runs as the runtime-automation identity
+  # (cluster-admin from the runtime-automation-kubeconfig Secret) rather than
+  # the pod's own namespace-scoped edit ServiceAccount, which cannot read
+  # namespaces or openshift-gitops.
+  module_defaults:
+    group/kubernetes.core.k8s:
+      kubeconfig: "{{ k8s_kubeconfig | default(omit) }}"
+  environment:
+    KUBECONFIG: "{{ k8s_kubeconfig | default(omit) }}"
+  vars:
+    repo_path: /showroom/repo
+    tenant_guid: "{{ guid | default(lookup('env', 'GUID'), true) }}"
+    user_data: >-
+      {{
+        (lookup('file', '/user_data/user_data.yml', errors='ignore') | default('', true) | from_yaml)
+        or {}
+      }}
+    domain: >-
+      {{ user_data.openshift_cluster_ingress_domain | default(lookup('env', 'DOMAIN'), true) }}
+    # user/password are reported by ocp4_workload_tenant_keycloak_user via
+    # agnosticd_user_info and merged into the Showroom user data by the role.
+    tenant_user: "{{ user_data.user | default('user-' ~ tenant_guid, true) }}"
+    tenant_password: "{{ user_data.password | default('') }}"
+    showroom_ns: "{{ tenant_user }}-showroom"
+    datasphere_ns: "{{ tenant_user }}-datasphere"
+    lab_ns: "{{ tenant_user }}-lab"
+    helm_ns: "{{ tenant_user }}-lab-helm"
+    terminal_ns: "{{ tenant_user }}-terminal"
+    bootstrap_app: "bootstrap-tenant-{{ tenant_guid }}"
+    datasphere_app: "datasphere-{{ tenant_user | lower }}"
+    gitea_repos_app: "gitea-user-repos-{{ tenant_user | lower }}"
+    gitea_user: "{{ tenant_user }}"
+    gitea_repos:
+      - datasphere-api
+      - datasphere-ui
+      - datasphere-gitops
+    tenant_namespaces:
+      - "{{ datasphere_ns }}"
+      - "{{ lab_ns }}"
+      - "{{ helm_ns }}"
+      - "{{ terminal_ns }}"
+      - "{{ showroom_ns }}"
+    routes:
+      - name: OpenShift console
+        url: "https://console-openshift-console.{{ domain }}"
+      - name: Gitea
+        url: "https://gitea.{{ domain }}"
+      - name: DataSphere
+        url: "https://datasphere-ui-{{ datasphere_ns }}.{{ domain }}/"
+      - name: Showroom
+        url: "https://showroom-{{ showroom_ns }}.{{ domain }}/"
+  tasks:
+    - name: The runner has the identity its checks need
+      ansible.builtin.assert:
+        that:
+          - k8s_kubeconfig is defined
+          - domain | length > 0
+          - tenant_password | length > 0
+        fail_msg: >-
+          Readiness needs the runtime-automation identity (k8s_kubeconfig), the
+          cluster ingress domain and the tenant password. If the password is
+          missing, check that the catalog does not set _showroom_user_data: the
+          tenant keycloak_user role reports it through agnosticd_user_info and
+          AgnosticV merges it into the Showroom user data.
+        quiet: true
+
+    - name: Showroom content repository is checked out
+      ansible.builtin.stat:
+        path: "{{ repo_path }}/qa-automation/healthcheck.yml"
+      register: qa_stat
+      failed_when: not qa_stat.stat.exists
+      changed_when: false
+
+    - name: Cluster API is reachable
+      ansible.builtin.command:
+        cmd: oc whoami
+      register: oc_whoami
+      changed_when: false
+      failed_when: oc_whoami.rc != 0
+
+    - name: Tenant namespaces exist and are Active
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Namespace
+        name: "{{ item }}"
+      register: ns_info
+      changed_when: false
+      # Retry instead of failed_when: a transient API error leaves no
+      # .resources, and right after provisioning ArgoCD may still be creating
+      # the workload namespaces.
+      until: >-
+        (ns_info.resources | default([]) | length > 0)
+        and (ns_info.resources[0].status.phase | default('')) == 'Active'
+      retries: 6
+      delay: 10
+      loop: "{{ tenant_namespaces }}"
+
+    # The bootstrap Application is an app-of-apps that adopts the
+    # operator-defaulted ArgoCD and OperatorGroup; the operator rewrites both,
+    # so the diff is permanent and sync.status can never be "Synced". Gate on
+    # health plus a successful operation instead.
+    - name: Tenant bootstrap Application is Healthy and its last sync succeeded
+      kubernetes.core.k8s_info:
+        api_version: argoproj.io/v1alpha1
+        kind: Application
+        name: "{{ bootstrap_app }}"
+        namespace: openshift-gitops
+      register: bootstrap
+      changed_when: false
+      until: >-
+        (bootstrap.resources | default([]) | length > 0)
+        and (bootstrap.resources[0].status.health.status | default('')) == 'Healthy'
+        and (bootstrap.resources[0].status.operationState.phase | default('')) == 'Succeeded'
+      retries: 6
+      delay: 10
+
+    - name: Tenant workload Applications are Synced and Healthy
+      kubernetes.core.k8s_info:
+        api_version: argoproj.io/v1alpha1
+        kind: Application
+        name: "{{ item }}"
+        namespace: openshift-gitops
+      register: workload_app
+      changed_when: false
+      until: >-
+        (workload_app.resources | default([]) | length > 0)
+        and (workload_app.resources[0].status.sync.status | default('')) == 'Synced'
+        and (workload_app.resources[0].status.health.status | default('')) == 'Healthy'
+      retries: 6
+      delay: 10
+      loop:
+        - "{{ datasphere_app }}"
+        - "{{ gitea_repos_app }}"
+
+    - name: DataSphere workloads have all their replicas available
+      kubernetes.core.k8s_info:
+        api_version: apps/v1
+        kind: Deployment
+        name: "{{ item }}"
+        namespace: "{{ datasphere_ns }}"
+      register: deployment
+      changed_when: false
+      until: >-
+        (deployment.resources | default([]) | length > 0)
+        and (
+          deployment.resources[0].status.availableReplicas | default(0) | int
+          >= deployment.resources[0].spec.replicas | default(1) | int
+        )
+      retries: 12
+      delay: 5
+      loop:
+        - datasphere-ui
+        - datasphere-api
+        - datasphere-redis
+
+    - name: Tenant user can log in to OpenShift
+      ansible.builtin.command:
+        cmd: >-
+          oc login -u {{ tenant_user }} -p {{ tenant_password }}
+          https://kubernetes.default.svc:443 --insecure-skip-tls-verify
+      environment:
+        # Separate kubeconfig so the cluster-admin kubeconfig used by the
+        # kubernetes.core tasks above is not overwritten.
+        KUBECONFIG: "/tmp/zt-healthcheck-{{ tenant_guid }}"
+      register: oc_login
+      changed_when: false
+      no_log: true
+
+    - name: Tenant user reaches the lab namespaces
+      ansible.builtin.command:
+        cmd: oc get pods -n {{ item }}
+      environment:
+        KUBECONFIG: "/tmp/zt-healthcheck-{{ tenant_guid }}"
+      register: lab_access
+      changed_when: false
+      failed_when: lab_access.rc != 0
+      loop:
+        - "{{ lab_ns }}"
+        - "{{ helm_ns }}"
+
+    # Route checks prove ingress + TLS terminate. What runs behind them is
+    # covered by the Application and deployment checks above and by e2e.
+    - name: Lab routes answer
+      ansible.builtin.uri:
+        url: "{{ item.url }}"
+        method: GET
+        status_code: [200, 301, 302, 303, 307, 401, 403]
+        follow_redirects: none
+        validate_certs: false
+        timeout: 15
+      register: route_check
+      changed_when: false
+      failed_when: route_check.status not in [200, 301, 302, 303, 307, 401, 403]
+      loop: "{{ routes }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Tenant Gitea account is usable
+      ansible.builtin.uri:
+        url: "https://gitea.{{ domain }}/api/v1/user"
+        url_username: "{{ gitea_user }}"
+        url_password: "{{ tenant_password }}"
+        force_basic_auth: true
+        status_code: [200]
+        validate_certs: false
+        timeout: 20
+      register: gitea_user_check
+      changed_when: false
+
+    - name: The student's DataSphere repositories were seeded
+      ansible.builtin.uri:
+        url: "https://gitea.{{ domain }}/api/v1/repos/{{ gitea_user }}/{{ item }}"
+        url_username: "{{ gitea_user }}"
+        url_password: "{{ tenant_password }}"
+        force_basic_auth: true
+        status_code: [200]
+        validate_certs: false
+        timeout: 20
+      register: gitea_repo
+      changed_when: false
+      loop: "{{ gitea_repos }}"
+      loop_control:
+        label: "{{ item }}"

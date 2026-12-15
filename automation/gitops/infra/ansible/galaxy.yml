@@ -1,0 +1,10 @@
+namespace: rhpds
+name: zt_getting_started
+version: 1.0.0
+readme: README.md
+authors:
+  - Red Hat Demo Platform
+description: Provisioning gates for the ZT OpenShift Getting Started labs
+dependencies: {}
+build_ignore:
+  - .git
