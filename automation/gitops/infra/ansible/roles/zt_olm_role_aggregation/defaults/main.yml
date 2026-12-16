@@ -1,0 +1,25 @@
+---
+# RHSB-2026-022 / CVE-2026-133354. OLMv0 folds the permissions it generates for
+# operator-owned custom resources into the built-in namespace admin and edit
+# roles. A tenant holding admin in one of those namespaces inherits access to
+# every installed operator's CRs, and some operators turn that into
+# cluster-admin. Fixed OCP 4.y releases keep the old behaviour until
+# OLMConfig.spec.features.roleAggregation.disable is set, so patching alone is
+# not enough.
+#
+# Runs on the cluster config, before any operator workload installs.
+zt_olm_role_aggregation_enabled: true
+
+# APIs that must keep their aggregation. Empty means "none": no operator CRD
+# permission reaches admin or edit. Grant what a lab needs explicitly with a
+# Role and RoleBinding instead.
+zt_olm_role_aggregation_enable_apis: []
+
+# Seconds to wait after storing OLMConfig so the OLM informer sees
+# roleAggregation.disable before the next operator install starts.
+zt_olm_role_aggregation_informer_wait_seconds: 15
+
+# OLM may have aggregated roles during an earlier provisioning run; it removes
+# them asynchronously once the policy is stored.
+zt_olm_role_aggregation_sweep_retries: 12
+zt_olm_role_aggregation_sweep_delay: 5
