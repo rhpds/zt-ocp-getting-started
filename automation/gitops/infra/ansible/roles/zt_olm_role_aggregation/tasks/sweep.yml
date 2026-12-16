@@ -1,0 +1,48 @@
+---
+# One sweep pass. Sets _zt_aggregation_left so main.yml knows whether to try
+# again. Labels may be gone by the time the patch lands, because OLM drops them
+# itself once it sees the policy, so removals must be idempotent: a null label
+# value in a merge patch deletes the key and no-ops if the key is absent.
+- name: Reset the collected labels
+  ansible.builtin.set_fact:
+    _zt_aggregation_items: []
+
+- name: Read OLM-managed ClusterRoles
+  kubernetes.core.k8s_info:
+    api_version: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    label_selectors:
+      - olm.managed=true
+  register: _zt_olm_roles
+
+- name: Collect the aggregation labels OLM created
+  ansible.builtin.include_tasks: collect.yml
+  loop: "{{ _zt_olm_roles.resources | default([]) }}"
+  loop_control:
+    loop_var: _zt_role
+    label: "{{ _zt_role.metadata.name }}"
+
+- name: Record whether aggregation labels remain
+  ansible.builtin.set_fact:
+    _zt_aggregation_left: "{{ _zt_aggregation_items | length > 0 }}"
+
+- name: Remove them
+  kubernetes.core.k8s:
+    state: patched
+    api_version: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    name: "{{ item.role }}"
+    definition:
+      metadata:
+        name: "{{ item.role }}"
+        labels:
+          "{{ item.key }}": null
+  loop: "{{ _zt_aggregation_items }}"
+  loop_control:
+    label: "{{ item.role }} {{ item.key }}"
+  when: _zt_aggregation_left | bool
+
+- name: Wait before checking again
+  ansible.builtin.pause:
+    seconds: "{{ zt_olm_role_aggregation_sweep_delay | int }}"
+  when: _zt_aggregation_left | bool

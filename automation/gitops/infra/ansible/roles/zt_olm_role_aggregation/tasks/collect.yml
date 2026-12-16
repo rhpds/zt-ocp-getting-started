@@ -1,0 +1,11 @@
+---
+- name: Add this role's aggregation labels to the sweep list
+  ansible.builtin.set_fact:
+    _zt_aggregation_items: >-
+      {{ _zt_aggregation_items + [{'role': _zt_role.metadata.name, 'key': item}] }}
+  loop: >-
+    {{ _zt_role.metadata.labels | default({}) | dict2items
+       | selectattr('key', 'match', '^rbac\.authorization\.k8s\.io/aggregate-to-(admin|edit)$')
+       | map(attribute='key') | list }}
+  loop_control:
+    label: "{{ item }}"

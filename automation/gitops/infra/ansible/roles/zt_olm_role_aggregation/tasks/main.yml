@@ -1,0 +1,102 @@
+---
+# The setting has to be in place before the first operator workload installs, so
+# this role lives at the top of the workloads list. On destroy, AgnosticD plays
+# the workloads list in reverse and there is nothing to undo: role aggregation
+# stays disabled.
+- name: Configure OLMv0 role aggregation
+  when:
+    - ACTION | default('provision') != 'destroy'
+    - zt_olm_role_aggregation_enabled | bool
+  block:
+    - name: Read the OLMConfig
+      kubernetes.core.k8s_info:
+        api_version: operators.coreos.com/v1
+        kind: OLMConfig
+        name: cluster
+      register: _zt_olmconfig
+
+    - name: Fail when the cluster has no OLMConfig
+      ansible.builtin.fail:
+        msg: >-
+          operators.coreos.com/v1 OLMConfig/cluster is missing, so OLMv0 role
+          aggregation cannot be disabled. RHSB-2026-022 is open on this cluster.
+      when: _zt_olmconfig.resources | default([]) | length == 0
+
+    - name: Disable OLMv0 role aggregation
+      vars:
+        _spec: "{{ _zt_olmconfig.resources[0].spec | default({}, true) }}"
+        _features: "{{ _spec.features | default({}, true) }}"
+        _aggregation: "{{ _features.roleAggregation | default({}, true) }}"
+        _wanted: >-
+          {{ _aggregation | combine({'disable': true})
+             | combine({'enableAPIs': zt_olm_role_aggregation_enable_apis}
+                       if zt_olm_role_aggregation_enable_apis | length > 0 else {}) }}
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: operators.coreos.com/v1
+          kind: OLMConfig
+          metadata:
+            name: cluster
+          spec: >-
+            {{ _spec | combine({
+              'features': _features | combine({'roleAggregation': _wanted})
+            }, recursive=True) }}
+
+    - name: Wait for the OLM informer to observe the aggregation policy
+      ansible.builtin.pause:
+        seconds: "{{ zt_olm_role_aggregation_informer_wait_seconds | int }}"
+
+    # A build that predates the fix prunes the field silently, which would leave
+    # the cluster aggregated and looking healthy. Read the value back instead of
+    # trusting the write.
+    - name: Read the stored OLMConfig back
+      kubernetes.core.k8s_info:
+        api_version: operators.coreos.com/v1
+        kind: OLMConfig
+        name: cluster
+      register: _zt_olmconfig_after
+      until: _zt_olmconfig_after.resources | default([]) | length > 0
+      retries: 6
+      delay: 5
+
+    - name: Check the stored aggregation policy
+      vars:
+        _stored_spec: "{{ _zt_olmconfig_after.resources[0].spec | default({}, true) }}"
+        _stored_features: "{{ _stored_spec.features | default({}, true) }}"
+        _stored_aggregation: "{{ _stored_features.roleAggregation | default({}, true) }}"
+      ansible.builtin.set_fact:
+        _zt_aggregation_disabled: "{{ _stored_aggregation.disable | default(false) | bool }}"
+
+    - name: Fail when the cluster refused the aggregation policy
+      ansible.builtin.fail:
+        msg: >-
+          OLMConfig.spec.features.roleAggregation.disable did not stick. This
+          OpenShift build predates the RHSB-2026-022 fix; install 4.22.26 or
+          later (4.21.46, 4.20.50, 5.0.4 for the other minors).
+      when: not (_zt_aggregation_disabled | bool)
+
+    - name: Reset the sweep state
+      ansible.builtin.set_fact:
+        _zt_aggregation_left: false
+
+    - name: Remove aggregation OLM created before the policy applied
+      ansible.builtin.include_tasks: sweep.yml
+      loop: "{{ range(0, zt_olm_role_aggregation_sweep_retries | int) | list }}"
+      loop_control:
+        label: "attempt {{ item + 1 }}"
+      when: item | int == 0 or _zt_aggregation_left | bool
+
+    - name: Fail when OLMv0 is still aggregating operator permissions
+      ansible.builtin.fail:
+        msg: >-
+          OLM-managed ClusterRoles still carry aggregate-to-admin or
+          aggregate-to-edit labels after
+          {{ zt_olm_role_aggregation_sweep_retries }} attempts.
+      when: _zt_aggregation_left | bool
+
+    - name: Report the aggregation policy
+      ansible.builtin.debug:
+        msg: >-
+          OLMv0 role aggregation is disabled. Namespace admin and edit no
+          longer reach operator custom resources.
