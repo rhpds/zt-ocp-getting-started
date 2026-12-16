@@ -1,0 +1,279 @@
+---
+# E2E — Module 1: Deploy the app three ways
+#
+# Mutating. It follows the learner's path in user-<guid>-lab and
+# user-<guid>-lab-helm, then removes everything it created. The pre-deployed
+# user-<guid>-datasphere namespace is never touched.
+#
+# Stop at the first broken step. Cleanup runs from `always`, so a failed run
+# still leaves the seat as it found it.
+#
+# Stream it from a provisioned Showroom:
+#   curl -skN "$SHOWROOM/stream/qa/e2e"
+
+- name: ZT OpenShift Getting Started Module 1 end-to-end
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  module_defaults:
+    group/kubernetes.core.k8s:
+      kubeconfig: "{{ k8s_kubeconfig | default(omit) }}"
+  environment:
+    KUBECONFIG: "{{ k8s_kubeconfig | default(omit) }}"
+  vars:
+    repo_path: /showroom/repo
+    tenant_guid: "{{ guid | default(lookup('env', 'GUID'), true) }}"
+    user_data: >-
+      {{
+        (lookup('file', '/user_data/user_data.yml', errors='ignore') | default('', true) | from_yaml)
+        or {}
+      }}
+    domain: >-
+      {{ user_data.openshift_cluster_ingress_domain | default(lookup('env', 'DOMAIN'), true) }}
+    api_url: >-
+      {{ user_data.openshift_api_url | default('https://api.' ~ domain ~ ':6443') }}
+    tenant_user: "{{ user_data.user | default('user-' ~ tenant_guid, true) }}"
+    tenant_password: "{{ user_data.password | default('') }}"
+    gitea_url: "{{ user_data.gitea_url | default('https://gitea.' ~ domain) }}"
+
+    # Keep the image in step with the guide's Antora attributes.
+    content_attributes: >-
+      {{
+        (lookup('file', repo_path ~ '/content/antora.yml', errors='ignore') | default('', true) | from_yaml)
+        | default({}, true)
+      }}
+    datasphere_ui_image: >-
+      {{ content_attributes.asciidoc.attributes.datasphere_ui_image | default('quay.io/rhpds/datasphere-ui:1.4.5') }}
+    helm_chart_url: "{{ gitea_url }}/gitea-admin/datasphere-gitops/archive/main.tar.gz"
+
+    lab_ns: "{{ tenant_user }}-lab"
+    helm_ns: "{{ tenant_user }}-lab-helm"
+    showroom_ns: "{{ tenant_user }}-showroom"
+    user_kc: "/tmp/zt-e2e-{{ tenant_guid }}"
+    terminal_kc: "/tmp/zt-e2e-terminal-{{ tenant_guid }}"
+  tasks:
+    - name: The runner has what the checks need
+      ansible.builtin.assert:
+        that:
+          - k8s_kubeconfig is defined
+          - domain | length > 0
+          - tenant_password | length > 0
+          - content_attributes.asciidoc is defined
+        fail_msg: >-
+          E2E needs the runtime-automation identity, the tenant credentials and
+          the checked-out guide. If the password is missing, check that the
+          catalog does not set _showroom_user_data.
+
+    - name: Find the Showroom pod
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Pod
+        namespace: "{{ showroom_ns }}"
+        label_selectors:
+          - app.kubernetes.io/name=showroom
+      register: showroom_pods
+      changed_when: false
+      until: showroom_pods.resources | default([]) | length > 0
+      retries: 6
+      delay: 5
+
+    - name: The terminal home is writable
+      kubernetes.core.k8s_exec:
+        namespace: "{{ showroom_ns }}"
+        pod: "{{ showroom_pods.resources[0].metadata.name }}"
+        container: terminal
+        command: sh -c 'test -w "$HOME"'
+      register: terminal_home
+      changed_when: false
+
+    # The Helm step runs where the learner runs it: in the Showroom Terminal.
+    # The image config, not this playbook, decides $HOME; chart 2.4 mounts
+    # /home/lab-user, so an older terminal image fails here.
+    - name: Log the Terminal container in as the tenant user
+      kubernetes.core.k8s_exec:
+        namespace: "{{ showroom_ns }}"
+        pod: "{{ showroom_pods.resources[0].metadata.name }}"
+        container: terminal
+        command: >-
+          sh -c 'export KUBECONFIG={{ terminal_kc }};
+          oc login -u {{ tenant_user }} -p "{{ tenant_password }}" {{ api_url }}
+          --insecure-skip-tls-verify=true'
+      register: terminal_login
+      changed_when: false
+      no_log: true
+
+    - name: Log in to OpenShift as the tenant user
+      ansible.builtin.command:
+        cmd: >-
+          oc login -u {{ tenant_user }} -p {{ tenant_password }} {{ api_url }}
+          --insecure-skip-tls-verify=true
+      environment:
+        KUBECONFIG: "{{ user_kc }}"
+      register: oc_login
+      changed_when: false
+      no_log: true
+
+    - name: Start from a clean slate
+      include_tasks: tasks/e2e-cleanup.yml
+
+    - name: Run the three deployment paths
+      block:
+        - name: Step 2.2 — deploy the UI from its image
+          ansible.builtin.command:
+            cmd: >-
+              oc new-app {{ datasphere_ui_image }} --name=datasphere-ui
+              -n {{ lab_ns }}
+          environment:
+            KUBECONFIG: "{{ user_kc }}"
+          register: new_app_ui
+          changed_when: "'deployment.apps \"datasphere-ui\" created' in new_app_ui.stdout"
+
+        - name: Step 2.2 — wait for the UI rollout
+          ansible.builtin.command:
+            cmd: oc rollout status deployment/datasphere-ui -n {{ lab_ns }} --timeout=180s
+          environment:
+            KUBECONFIG: "{{ user_kc }}"
+          changed_when: false
+
+        - name: Step 2.3 — expose the UI
+          ansible.builtin.command:
+            cmd: oc create route edge --service=datasphere-ui -n {{ lab_ns }}
+          environment:
+            KUBECONFIG: "{{ user_kc }}"
+          register: create_route
+          changed_when: "'created' in create_route.stdout"
+
+        - name: Step 2.4 — read the UI route
+          ansible.builtin.command:
+            cmd: oc get route datasphere-ui -n {{ lab_ns }} -o jsonpath={.spec.host}
+          environment:
+            KUBECONFIG: "{{ user_kc }}"
+          register: ui_host
+          changed_when: false
+
+        - name: Step 2.4 — the UI answers
+          ansible.builtin.uri:
+            url: "https://{{ ui_host.stdout }}/"
+            status_code: [200]
+            validate_certs: false
+            timeout: 30
+          changed_when: false
+
+        - name: Step 2.6 — build the API from the student's Gitea repo
+          ansible.builtin.command:
+            cmd: >-
+              oc new-app python~{{ gitea_url }}/{{ tenant_user }}/datasphere-api
+              --name=datasphere-api -n {{ lab_ns }}
+          environment:
+            KUBECONFIG: "{{ user_kc }}"
+          register: new_app_api
+          changed_when: "'buildconfig.build.openshift.io \"datasphere-api\" created' in new_app_api.stdout"
+
+        - name: Step 2.6 — wait for the Source-to-Image build
+          ansible.builtin.command:
+            cmd: >-
+              oc wait --for=condition=Complete build
+              -l buildconfig=datasphere-api -n {{ lab_ns }} --timeout=900s
+          environment:
+            KUBECONFIG: "{{ user_kc }}"
+          changed_when: false
+
+        - name: Step 2.6 — wait for the API rollout
+          ansible.builtin.command:
+            cmd: oc rollout status deployment/datasphere-api -n {{ lab_ns }} --timeout=300s
+          environment:
+            KUBECONFIG: "{{ user_kc }}"
+          changed_when: false
+
+        - name: Step 2.7 — the UI now reaches the API
+          ansible.builtin.uri:
+            url: "https://{{ ui_host.stdout }}/api/datacenters"
+            status_code: [200]
+            validate_certs: false
+            timeout: 30
+          register: ui_api_check
+          changed_when: false
+          # The UI proxy resolves the Service ahead of its endpoints; retry
+          # rather than reporting the transient 502 as a failure.
+          until: ui_api_check.status | default(0) == 200
+          retries: 12
+          delay: 5
+
+        - name: Step 3.1 — remove the manual deployments
+          ansible.builtin.command:
+            cmd: oc delete all --selector app={{ item }} -n {{ lab_ns }}
+          environment:
+            KUBECONFIG: "{{ user_kc }}"
+          changed_when: false
+          loop:
+            - datasphere-ui
+            - datasphere-api
+
+        - name: Step 3.1 — the lab namespace is clean
+          ansible.builtin.command:
+            cmd: oc get all -n {{ lab_ns }} -o jsonpath={.items}
+          environment:
+            KUBECONFIG: "{{ user_kc }}"
+          register: lab_remaining
+          changed_when: false
+          until: lab_remaining.stdout in ['', '[]']
+          retries: 12
+          delay: 5
+
+        - name: Step 3.2 — install the chart from the Terminal
+          kubernetes.core.k8s_exec:
+            namespace: "{{ showroom_ns }}"
+            pod: "{{ showroom_pods.resources[0].metadata.name }}"
+            container: terminal
+            command: >-
+              sh -c 'export KUBECONFIG={{ terminal_kc }};
+              helm install datasphere {{ helm_chart_url }} -n {{ helm_ns }}'
+          register: helm_install
+          changed_when: "'STATUS: deployed' in helm_install.stdout"
+
+        - name: Step 3.2 — wait for the Helm components
+          ansible.builtin.command:
+            cmd: oc rollout status deployment/{{ item }} -n {{ helm_ns }} --timeout=300s
+          environment:
+            KUBECONFIG: "{{ user_kc }}"
+          changed_when: false
+          loop:
+            - datasphere-ui
+            - datasphere-api
+            - datasphere-redis
+
+        - name: Step 3.3 — read the Helm UI route
+          ansible.builtin.command:
+            cmd: oc get route datasphere-ui -n {{ helm_ns }} -o jsonpath={.spec.host}
+          environment:
+            KUBECONFIG: "{{ user_kc }}"
+          register: helm_ui_host
+          changed_when: false
+
+        - name: Step 3.3 — the Helm UI and its API answer
+          ansible.builtin.uri:
+            url: "https://{{ helm_ui_host.stdout }}{{ item }}"
+            status_code: [200]
+            validate_certs: false
+            timeout: 30
+          register: helm_uri_check
+          changed_when: false
+          until: helm_uri_check.status | default(0) == 200
+          retries: 12
+          delay: 5
+          loop:
+            - /
+            - /api/datacenters
+
+      always:
+        - name: Clean up the lab namespaces
+          include_tasks: tasks/e2e-cleanup.yml
+
+        - name: Remove the Terminal kubeconfig
+          kubernetes.core.k8s_exec:
+            namespace: "{{ showroom_ns }}"
+            pod: "{{ showroom_pods.resources[0].metadata.name }}"
+            container: terminal
+            command: sh -c 'rm -f {{ terminal_kc }}'
+          changed_when: false
+          failed_when: false
