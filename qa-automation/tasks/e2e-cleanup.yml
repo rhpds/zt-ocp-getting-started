@@ -1,0 +1,62 @@
+---
+# Remove everything the E2E run may have created in the two lab namespaces.
+# Safe to run before and after the test; every task tolerates missing objects.
+
+- name: Uninstall the Helm release
+  kubernetes.core.k8s_exec:
+    namespace: "{{ showroom_ns }}"
+    pod: "{{ showroom_pods.resources[0].metadata.name }}"
+    container: terminal
+    command: >-
+      sh -c 'export KUBECONFIG={{ terminal_kc }};
+      helm uninstall datasphere -n {{ helm_ns }} --ignore-not-found'
+  register: e2e_helm_uninstall
+  changed_when: "'uninstalled' in e2e_helm_uninstall.stdout"
+  failed_when: false
+
+- name: Delete the manually deployed applications
+  ansible.builtin.command:
+    cmd: oc delete all --selector app={{ item }} -n {{ lab_ns }} --ignore-not-found
+  environment:
+    KUBECONFIG: "{{ user_kc }}"
+  changed_when: false
+  failed_when: false
+  loop:
+    - datasphere-ui
+    - datasphere-api
+
+- name: Delete the manual UI route
+  ansible.builtin.command:
+    cmd: oc delete route datasphere-ui -n {{ lab_ns }} --ignore-not-found
+  environment:
+    KUBECONFIG: "{{ user_kc }}"
+  changed_when: false
+  failed_when: false
+
+- name: Clear anything left in the Helm lab namespace
+  ansible.builtin.command:
+    cmd: oc delete all --all -n {{ helm_ns }}
+  environment:
+    KUBECONFIG: "{{ user_kc }}"
+  changed_when: false
+  failed_when: false
+
+- name: Read what is left in the lab namespaces
+  ansible.builtin.command:
+    cmd: oc get all -n {{ item }} -o jsonpath={.items}
+  environment:
+    KUBECONFIG: "{{ user_kc }}"
+  register: e2e_cleanup_remaining
+  changed_when: false
+  failed_when: false
+  loop:
+    - "{{ lab_ns }}"
+    - "{{ helm_ns }}"
+
+- name: Report leftovers
+  ansible.builtin.debug:
+    msg: "{{ item.item }} is not empty: {{ item.stdout | truncate(500) }}"
+  when: item.stdout not in ['', '[]']
+  loop: "{{ e2e_cleanup_remaining.results }}"
+  loop_control:
+    label: "{{ item.item }}"
