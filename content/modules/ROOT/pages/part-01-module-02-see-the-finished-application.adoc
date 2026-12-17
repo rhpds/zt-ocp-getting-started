@@ -23,7 +23,8 @@ Get the application URL:
 oc get route datasphere-ui
 ----
 +
-Copy the URL from the `HOST/PORT` column and open it in a new browser tab.
+Copy the URL from the `HOST/PORT` column. It is the same URL the *DataSphere* tab opens,
+so click that tab to view the application.
 +
 **Using the Web Console**
 +
@@ -37,7 +38,8 @@ In the left navigation, expand *Networking* and click *Routes*.
 +
 image::console-guide/lab-01-deploy-the-app/01b-routes-datasphere-ui.png[Routes list showing the datasphere-ui route and its URL in the Location column]
 +
-Click the URL in the *Location* column to open the application in a new browser tab.
+The URL in the *Location* column is the one the *DataSphere* tab opens. Click that tab to
+view the application.
 +
 You'll see a live map of global datacenter sites. Click a site to toggle its status and
 watch the map respond in real time.
@@ -45,8 +47,8 @@ watch the map respond in real time.
 +
 image::console-guide/lab-01-deploy-the-app/01c-datasphere-app-live-map.png[DataSphere application showing the live world map with datacenter sites]
 +
-TIP: Try to keep the Showroom lab interface and the DataSphere application visible side by side.
-You'll be switching between them throughout this part.
+TIP: The *DataSphere* tab opens the application inside the lab interface, next to this guide.
+Keep using the guide pane and switch to that tab as you work through this part.
 
 [#step-2-2,start=2]
 . **See what's running**
