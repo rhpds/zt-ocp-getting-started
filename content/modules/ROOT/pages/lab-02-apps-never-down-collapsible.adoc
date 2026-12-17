@@ -51,7 +51,9 @@ Log in to the cluster:
 
 [source,role="execute",subs="attributes+"]
 ----
-oc login {openshift_api_url} --username {user} --password {password}
+oc login {openshift_api_url} \
+  --username {user} \
+  --password {password}
 ----
 
 [%collapsible]
