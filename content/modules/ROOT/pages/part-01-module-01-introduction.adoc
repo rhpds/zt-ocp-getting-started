@@ -1,7 +1,5 @@
 = Module 1: Introduction
 :source-highlighter: rouge
-:toc: macro
-:toclevels: 2
 
 There is no single right way to get an application onto OpenShift -- and this part proves it.
 You'll deploy the DataSphere application three different ways: from a pre-built container image,
@@ -12,7 +10,6 @@ the way you'll learn the three building blocks that make every OpenShift applica
 By the end, you'll have a fully working DataSphere instance -- UI, API, and database --
 deployed from a single Helm chart, and you'll understand exactly what each piece does.
 
-toc::[]
 
 == Learning objectives
 
