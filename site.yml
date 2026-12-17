@@ -10,7 +10,7 @@ content:
 
 ui:
   bundle:
-    url: https://github.com/rhpds/nookbag/releases/download/nookbag-v0.6.0/nookbag-v0.6.0.zip
+    url: https://github.com/rhpds/nookbag-bundle/releases/download/v0.0.3/ui-bundle.zip
     snapshot: true
   supplemental_files:
     - path: ./content/supplemental-ui
