@@ -1,5 +1,4 @@
 ifeval::["{module}" == "1"]
-.Part 1 of 3
 * xref:index.adoc[Home]
 * xref:part-01-module-01-introduction.adoc[Module 1: Introduction]
 ** xref:part-01-module-01-introduction.adoc#_learning_objectives[Learning objectives]
@@ -33,13 +32,11 @@ ifeval::["{module}" == "1"]
 endif::[]
 
 ifeval::["{module}" == "2"]
-.Part 2 of 3
 * xref:index.adoc[Home]
 * xref:lab-02-apps-never-down-collapsible.adoc[Part 2: Apps That Never Go Down]
 endif::[]
 
 ifeval::["{module}" == "3"]
-.Part 3 of 3
 * xref:index.adoc[Home]
 * xref:lab-03-git-is-your-source-of-truth-collapsible.adoc[Part 3: Git Is Your Source of Truth]
 endif::[]
