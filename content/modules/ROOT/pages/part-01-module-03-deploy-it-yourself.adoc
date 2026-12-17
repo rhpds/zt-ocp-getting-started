@@ -1,0 +1,361 @@
+= Module 3: Deploy It Yourself
+:source-highlighter: rouge
+:toc: macro
+:toclevels: 2
+
+Now that you understand the building blocks, it's time to deploy DataSphere yourself.
+You'll use two different methods: first from a pre-built container image, then from
+source code using Source-to-Image. Each method has its place, and by the end you'll
+know when to reach for which.
+
+TIP: If you're already familiar with deploying container images and S2I builds on OpenShift,
+you can skip ahead to xref:part-01-module-04-deploy-with-helm.adoc[Module 4] where you'll
+deploy the full application with a Helm chart.
+
+toc::[]
+
+=== Step 3.1: Switch to your clean project
+
+[%collapsible]
+.Using the Terminal (CLI)
+====
+[source,role="execute",subs="attributes+"]
+----
+oc project {user}-lab
+----
+====
+
+[%collapsible]
+.Using the Web Console
+====
+Click the perspective switcher in the upper left of the navigation panel and select *Developer*.
+In the Project dropdown at the top of the content area, choose *`{user}-lab`*.
+
+// SCREENSHOT NEEDED: Developer perspective Topology view showing {user}-lab selected and "No resources found" / empty state
+image::console-guide/lab-01-deploy-the-app/08b-developer-perspective-empty-lab.png[Developer perspective showing the empty user-lab project in Topology view]
+====
+
+This project is empty -- a clean workspace for you to build in.
+
+=== Deploy the UI from a container image
+
+The fastest way to deploy an application is from an image that's already built and published
+to a registry. You just point OpenShift at the image and it handles the rest.
+
+=== Step 3.2: Deploy the application
+
+[%collapsible]
+.Using the Terminal (CLI)
+====
+Deploy the DataSphere UI from its container image:
+
+[source,role="execute",subs="attributes+"]
+----
+oc new-app {datasphere_ui_image} --name=datasphere-ui
+----
+
+[%collapsible]
+.Expected output
+=====
+----
+--> Found container image ... ({datasphere_ui_image})
+    ...
+--> Creating resources ...
+    imagestream.image.openshift.io "datasphere-ui" created
+    deployment.apps "datasphere-ui" created
+    service "datasphere-ui" created
+--> Success
+    Application is not exposed. You can expose services to the outside world by executing one or more of the commands below:
+     'oc expose service/datasphere-ui'
+    Run 'oc status' to view your app.
+----
+=====
+
+`oc new-app` created three resources: an ImageStream, a Deployment, and a Service.
+The output tells you the app isn't externally accessible yet -- you'll fix that next.
+
+TIP: If you see `imagestreams.image.openshift.io "datasphere-ui" already exists`, the
+ImageStream was already created from a previous attempt. Run
+`oc delete all --selector app=datasphere-ui -n {user}-lab` to clean up, then re-run the
+`oc new-app` command above.
+
+Wait for the pod to come up:
+
+[source,role="execute"]
+----
+oc rollout status deployment/datasphere-ui
+----
+
+[%collapsible]
+.Expected output
+=====
+----
+deployment "datasphere-ui" successfully rolled out
+----
+=====
+====
+
+[%collapsible]
+.Using the Web Console
+====
+In the left navigation, click *+Add*, then click *Container images*.
+
+Fill in the form:
+
+. In the *Image name from external registry* field, enter: `{datasphere_ui_image}`
+. Set *Name* to `datasphere-ui`.
+. In the *Application Name* field, change the value to `datasphere-ui` (the form
+  may auto-fill this as `datasphere-ui-app` -- remove the `-app` suffix).
+  This groups components together in the Topology view -- naming it clearly
+  will matter when you add the API in the next step.
+
+// SCREENSHOT NEEDED: Deploy Image form showing {datasphere_ui_image} (1.4.5) in the image field, Name=datasphere-ui, Application Name=datasphere-ui filled in
+image::console-guide/lab-01-deploy-the-app/09-deploy-image-form.png[Deploy Image form with datasphere-ui image name entered and Application Name set to datasphere-ui]
+
+. Scroll down to *Advanced options*. Confirm *Target port* is *8080*, then check the
+  *Create a route* checkbox.
++
+// SCREENSHOT NEEDED: Deploy Image Advanced Options section showing Target Port=8080 and Create a route checkbox checked
+image::console-guide/lab-01-deploy-the-app/11-deploy-image-create-route-checked.png[Deploy Image form Advanced Options with Create a route checkbox checked and target port 8080]
++
+. Click *Create*.
+
+OpenShift creates a Deployment, a Service, and an edge-terminated Route in one step.
+Wait for the pod ring in *Topology* to turn solid blue before continuing.
+
+TIP: If you see an error that a resource already exists, a previous attempt left
+resources behind. Switch to the *Terminal* tab and run
+`oc delete all --selector app=datasphere-ui -n {user}-lab` to clean up, then try again.
+====
+
+NOTE: This same rollout process happens every time you deploy a new version. OpenShift creates
+new pods first, waits for them to be healthy, then scales down the old ones -- no downtime,
+no manual coordination.
+
+=== Step 3.3: Create a Route for external access
+
+NOTE: If you used the *Web Console* path above, the Route was created as part of Step 3.2 --
+skip this step and go to Step 3.4.
+
+[%collapsible]
+.Using the Terminal (CLI)
+====
+[source,role="execute"]
+----
+oc create route edge --service=datasphere-ui
+----
+
+[%collapsible]
+.Expected output
+=====
+----
+route.route.openshift.io/datasphere-ui created
+----
+=====
+====
+
+=== Step 3.4: Verify the deployment
+
+[%collapsible]
+.Using the Terminal (CLI)
+====
+[source,role="execute"]
+----
+oc get route datasphere-ui
+----
+
+[%collapsible]
+.Expected output
+=====
+[subs="attributes+"]
+----
+NAME            HOST/PORT                                                          PATH   SERVICES        PORT       TERMINATION   WILDCARD
+datasphere-ui   datasphere-ui-{user}-lab.{openshift_cluster_ingress_domain}              datasphere-ui   8080-tcp   edge          None
+----
+=====
+
+Copy the URL from the `HOST/PORT` column and open it in your browser.
+====
+
+[%collapsible]
+.Using the Web Console
+====
+In *Topology*, click the *open URL* icon (the arrow-in-box icon in the top-right corner of
+the `datasphere-ui` node) to open the application in a new browser tab.
+
+// SCREENSHOT NEEDED: Topology view showing the datasphere-ui node with an arrow or callout pointing to the open URL icon in its top-right corner
+image::console-guide/lab-01-deploy-the-app/09b-topology-datasphere-ui-open-url.png[Topology view showing datasphere-ui node with the open URL icon highlighted]
+====
+
+The DataSphere UI loads -- but the map is empty. No datacenter sites, no status data.
+
+That's not a bug. The UI is running exactly as it should: it's already calling out to
+`datasphere-api:8080`, looking for the backend. But there's no pod answering that address yet.
+You've deployed the frontend. The backend doesn't exist in this project.
+
+=== Deploy the API via Source-to-Image
+
+Rather than deploying from a pre-built image, you can point OpenShift directly at a source
+code repository. OpenShift detects the language, installs dependencies, builds a container
+image, and deploys it -- all inside the cluster, with no Dockerfile required.
+This is *Source-to-Image* (S2I).
+
+=== Step 3.5: (Optional) Browse the source code in Gitea
+
+Your lab environment includes a personal Gitea instance with the DataSphere API source code
+already loaded. Click the *Gitea* tab in the Showroom sidebar.
+
+If you see *Sign In* and *Register* buttons, you are not logged in yet. Click *Sign In* and
+use your lab credentials (`{user}` / `{password}`). After logging in, your repositories are
+listed on the dashboard -- click *datasphere-api*.
+
+You can also open the repository directly in a new tab:
+link:{gitea_url}/{user}/datasphere-api[{gitea_url}/{user}/datasphere-api, window=_blank]
+
+You can skip this step -- the next command pulls the source directly from Gitea.
+
+=== Step 3.6: Build and deploy the API from source
+
+[%collapsible]
+.Using the Terminal (CLI)
+====
+The `python~` prefix tells OpenShift two things: use the Python builder image, and build from
+the source that follows. OpenShift clones the repository, detects `requirements.txt`,
+installs dependencies, and packages everything into a container image -- all inside the cluster.
+
+[source,role="execute",subs="attributes+"]
+----
+oc new-app python~{gitea_url}/{user}/datasphere-api --name=datasphere-api
+----
+
+[%collapsible]
+.Expected output
+=====
+----
+--> Found image ... (Python 3.12 on UBI 8)
+    ...
+--> Creating resources ...
+    imagestream.image.openshift.io "datasphere-api" created
+    buildconfig.build.openshift.io "datasphere-api" created
+    deployment.apps "datasphere-api" created
+    service "datasphere-api" created
+--> Success
+    Build scheduled, use 'oc logs -f buildconfig/datasphere-api' to track its progress.
+----
+=====
+
+Notice the `buildconfig` in the output -- that wasn't there when you deployed the UI from a
+pre-built image.
+
+Watch the build run inside the cluster:
+
+[source,role="execute"]
+----
+oc logs -f buildconfig/datasphere-api
+----
+
+[%collapsible]
+.Expected output (truncated)
+=====
+----
+Cloning "https://gitea.../datasphere-api" ...
+STEP 1/9: FROM image-registry.openshift-image-registry.svc:5000/openshift/python:latest
+...
+Collecting fastapi
+Collecting uvicorn
+...
+Successfully installed fastapi-0.115.0 uvicorn-0.31.0 ...
+Pushing image image-registry.openshift-image-registry.svc:5000/{user}-lab/datasphere-api:latest ...
+Push successful
+----
+=====
+
+Wait for the deployment:
+
+[source,role="execute"]
+----
+oc rollout status deployment/datasphere-api
+----
+
+[%collapsible]
+.Expected output
+=====
+----
+deployment "datasphere-api" successfully rolled out
+----
+=====
+====
+
+[%collapsible]
+.Using the Web Console
+====
+In the left navigation, click *+Add*, then click *Import from Git*.
+
+. In the *Git Repo URL* field, paste: `{gitea_url}/{user}/datasphere-api`
+. OpenShift detects the repository and selects a build strategy. If it shows *Dockerfile*
+  instead of *Builder Image*, click *Edit Import Strategy* and select *Builder Image*,
+  then choose the *Python* builder.
+. Open the *Application* dropdown (not the *Application Name* text field below it)
+  and select *No Application Group* -- the API should be separate from the
+  `datasphere-ui` group you created in Step 3.2.
+. Set *Name* to `datasphere-api`. The *Application Name* field should clear itself
+  when you select *No Application Group*; if it doesn't, leave it blank.
+. Scroll down to *Advanced options* and *uncheck* *Create a Route* -- the API should
+  not be publicly accessible.
+. Click *Create*.
+
+// SCREENSHOT NEEDED: Import from Git form showing Gitea URL pasted, Builder Image selected (Python), Application=No Application Group, Name=datasphere-api, Create Route unchecked
+image::console-guide/lab-01-deploy-the-app/10-import-from-git-form.png[Import from Git form with Gitea datasphere-api URL, Builder Image selected, No Application Group, and Create Route unchecked]
+
+To watch the build progress:
+
+. In the left navigation, click *Builds*.
+. Click the *datasphere-api* BuildConfig that appears.
+. Select the *Builds* tab, click the build name, then click *Logs*.
+
+// SCREENSHOT NEEDED: Build Logs page for datasphere-api-1 showing the S2I build output with pip install lines and "Push successful" at the end
+image::console-guide/lab-01-deploy-the-app/10b-build-logs-datasphere-api.png[Build logs page showing S2I build output including pip install and Push successful]
+
+When the build shows *Complete*, the Deployment starts automatically.
+====
+
+That entire build ran inside the cluster: no Docker installed locally, no CI/CD pipeline
+configured, no external registry account needed.
+
+=== Step 3.7: Watch the map come to life
+
+[%collapsible]
+.Using the Terminal (CLI)
+====
+[source,role="execute"]
+----
+oc get route datasphere-ui
+----
+
+Copy the URL from the `HOST/PORT` column and open it in your browser.
+====
+
+[%collapsible]
+.Using the Web Console
+====
+In *Topology*, both `datasphere-ui` and `datasphere-api` now appear with solid blue rings.
+Notice that `datasphere-api` shows a *Python logo* -- the console detected the Python
+builder used in Step 3.6 and set the icon automatically.
+
+Click the *open URL* icon (the arrow-in-box in the top-right corner) on the `datasphere-ui`
+node to open the application.
+
+image::console-guide/lab-01-deploy-the-app/12-topology-s2i-api-deployed.png[Topology view showing datasphere-ui and datasphere-api both deployed with the open URL icon on datasphere-ui]
+====
+
+The map is now populated with datacenter sites. You didn't reconfigure the UI. You didn't update
+any hostnames or IP addresses. The moment `datasphere-api` came online as a Service in this
+project, the UI found it automatically.
+
+This is OpenShift's internal DNS in practice: the UI is configured to forward `/api/` requests
+to `datasphere-api:8080`. OpenShift resolves that name to the Service, which routes to the pod.
+Add a backend, the frontend connects to it. That's it.
+
+You've now deployed both components by hand. Next, you'll deploy the whole application,
+including Redis, in a single command with a Helm chart:
+xref:part-01-module-04-deploy-with-helm.adoc[Module 4: Deploy Everything with a Helm Chart].

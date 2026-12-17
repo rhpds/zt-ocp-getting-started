@@ -1,12 +1,12 @@
 = OpenShift Getting Started
 
 ifeval::["{module}" == "1"]
-== Module 1 of 3: Deploy the App
+== Part 1 of 3: Deploy the App
 
-Welcome to the first module in the *OpenShift Getting Started* series.
+Welcome to the first part in the *OpenShift Getting Started* series.
 
-This module is designed for developers, platform engineers, and DevOps engineers who are new to OpenShift.
-The module is hands-on and self-contained: you'll work directly on a live OpenShift cluster.
+This part is designed for developers, platform engineers, and DevOps engineers who are new to OpenShift.
+It is hands-on and self-contained: you'll work directly on a live OpenShift cluster.
 
 === What You'll Learn
 
@@ -14,11 +14,11 @@ Deploy an application 3 different ways: from a container image, via Source-to-Im
 endif::[]
 
 ifeval::["{module}" == "2"]
-== Module 2 of 3: Apps That Never Go Down
+== Part 2 of 3: Apps That Never Go Down
 
-Welcome to the second module in the *OpenShift Getting Started* series.
+Welcome to the second part in the *OpenShift Getting Started* series.
 
-**Prerequisites:** This module assumes you have completed Module 1 or are familiar with basic OpenShift concepts (Pods, Services, Routes, and Deployments).
+**Prerequisites:** This part assumes you have completed Part 1 or are familiar with basic OpenShift concepts (Pods, Services, Routes, and Deployments).
 
 === What You'll Learn
 
@@ -26,11 +26,11 @@ Configure health probes, scale to multiple replicas, and set up autoscaling to h
 endif::[]
 
 ifeval::["{module}" == "3"]
-== Module 3 of 3: Git Is Your Source of Truth
+== Part 3 of 3: Git Is Your Source of Truth
 
-Welcome to the third module in the *OpenShift Getting Started* series.
+Welcome to the third part in the *OpenShift Getting Started* series.
 
-**Prerequisites:** This module assumes you have completed Modules 1 and 2 or are familiar with basic OpenShift concepts and application deployment.
+**Prerequisites:** This part assumes you have completed Parts 1 and 2 or are familiar with basic OpenShift concepts and application deployment.
 
 === What You'll Learn
 
@@ -39,4 +39,4 @@ endif::[]
 
 == Get Started
 
-Click the module link in the left sidebar to begin.
+Click the first module link in the left sidebar to begin.

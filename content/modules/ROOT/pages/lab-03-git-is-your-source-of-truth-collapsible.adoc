@@ -1,4 +1,4 @@
-= Module 3: Git Is Your Source of Truth
+= Part 3: Git Is Your Source of Truth
 :source-highlighter: rouge
 :toc: macro
 :toclevels: 2
@@ -173,7 +173,7 @@ other students' resources. Let's give it something to manage.
 == Section 2: Deploy DataSphere under GitOps management (10 minutes)
 
 Rather than running `oc` commands, you're going to point ArgoCD at your Gitea
-repository and let it do the deployment. The Helm chart you used in Module 1's
+repository and let it do the deployment. The Helm chart you used in Part 1's
 `helm install` step lives in your `datasphere-gitops` repository in Gitea -- ArgoCD
 just needs to know where to find it.
 

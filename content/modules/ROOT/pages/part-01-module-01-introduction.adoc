@@ -1,0 +1,98 @@
+= Module 1: Introduction
+:source-highlighter: rouge
+:toc: macro
+:toclevels: 2
+
+There is no single right way to get an application onto OpenShift -- and this part proves it.
+You'll deploy the DataSphere application three different ways: from a pre-built container image,
+from source code using Source-to-Image, and as a complete multi-component Helm chart. Along
+the way you'll learn the three building blocks that make every OpenShift application work: *Pods*,
+*Services*, and *Routes*.
+
+By the end, you'll have a fully working DataSphere instance -- UI, API, and database --
+deployed from a single Helm chart, and you'll understand exactly what each piece does.
+
+toc::[]
+
+== Learning objectives
+
+By the end of this part, you'll be able to:
+
+* Identify and describe the role of Pods, Services, and Routes in OpenShift
+* Deploy a containerized application from a pre-built image using the `oc` CLI or the web console
+* Build and deploy an application from source code using Source-to-Image (S2I)
+* Deploy a multi-component application in a single command using a Helm chart
+* Explain when to reach for each of the three deployment methods
+
+== Get connected
+
+Each step in this part includes both a *Terminal (CLI)* and a *Web Console* option.
+Use whichever you prefer -- both achieve the same result.
+
+=== OpenShift web console
+
+Click the *Console* tab on the right side of this lab interface.
+
+Log in with these credentials:
+
+* *Username*: `{user}`
+* *Password*: `{password}`
+* *Console URL*: {openshift_console_url}
+
+TIP: If the left navigation panel is not visible after logging in, click the *≡* icon in
+the top-left corner to expand it. You only need to do this once.
+
+TIP: If a *guided tour* dialog appears, click *Skip tour* to dismiss it.
+
+After logging in, click the perspective switcher in the top-left corner of the navigation
+panel -- it may default to *Developer*. Select *Core platform*.
+
+// SCREENSHOT NEEDED: Core Platform perspective showing the 3 student projects (datasphere, lab, lab-helm)
+image::console-guide/01-core-platform-projects.png[Core Platform perspective showing all student projects]
+
+=== Terminal (CLI)
+
+Click the *Terminal* tab on the right side of this lab interface. The `oc` CLI is pre-installed
+and ready to use.
+
+Log in to the cluster. When prompted about insecure connections, type `y`:
+
+[source,role="execute",subs="attributes+"]
+----
+oc login {openshift_api_url} --username {user} --password {password}
+----
+
+[%collapsible]
+.Expected output
+====
+[subs="attributes+"]
+----
+The server uses a certificate signed by an unknown authority.
+You can bypass the certificate check, but any data you send to the server could be intercepted by others.
+Use insecure connections? (y/n): y
+
+Login successful.
+
+You have access to the following projects and can switch between them with 'oc project <projectname>':
+
+  * {user}-datasphere
+    {user}-lab
+    {user}-lab-helm
+
+Using project "{user}-datasphere".
+Welcome! See 'oc help' to get started.
+----
+====
+
+=== Your lab projects
+
+Three projects have been provisioned for you:
+
+* `{user}-datasphere`: contains the pre-deployed DataSphere demo app -- explore it in xref:part-01-module-02-see-the-finished-application.adoc[Module 2]
+* `{user}-lab`: your clean workspace -- you'll build here in xref:part-01-module-03-deploy-it-yourself.adoc[Module 3]
+* `{user}-lab-helm`: a second clean workspace -- you'll use this in xref:part-01-module-04-deploy-with-helm.adoc[Module 4]
+
+NOTE: In OpenShift, a Project is equivalent to a Kubernetes namespace. It scopes your resources and controls access.
+
+Next, take a look at a finished application so you know what the end result looks like:
+xref:part-01-module-02-see-the-finished-application.adoc[Module 2: See the Finished Application].

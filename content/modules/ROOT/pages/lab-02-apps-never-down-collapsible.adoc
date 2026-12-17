@@ -1,4 +1,4 @@
-= Module 2: Apps That Never Go Down
+= Part 2: Apps That Never Go Down
 :source-highlighter: rouge
 :toc: macro
 :toclevels: 2

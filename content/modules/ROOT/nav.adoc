@@ -1,17 +1,21 @@
 ifeval::["{module}" == "1"]
-.Module 1 of 3
+.Part 1 of 3
 * xref:index.adoc[Home]
-* xref:lab-01-deploy-the-app-collapsible.adoc[Module 1: Deploy the App]
+* xref:part-01-module-01-introduction.adoc[Module 1: Introduction]
+* xref:part-01-module-02-see-the-finished-application.adoc[Module 2: See the Finished Application]
+* xref:part-01-module-03-deploy-it-yourself.adoc[Module 3: Deploy It Yourself]
+* xref:part-01-module-04-deploy-with-helm.adoc[Module 4: Deploy Everything with a Helm Chart]
+* xref:part-01-module-05-summary.adoc[Module 5: Summary]
 endif::[]
 
 ifeval::["{module}" == "2"]
-.Module 2 of 3
+.Part 2 of 3
 * xref:index.adoc[Home]
-* xref:lab-02-apps-never-down-collapsible.adoc[Module 2: Apps That Never Go Down]
+* xref:lab-02-apps-never-down-collapsible.adoc[Part 2: Apps That Never Go Down]
 endif::[]
 
 ifeval::["{module}" == "3"]
-.Module 3 of 3
+.Part 3 of 3
 * xref:index.adoc[Home]
-* xref:lab-03-git-is-your-source-of-truth-collapsible.adoc[Module 3: Git Is Your Source of Truth]
+* xref:lab-03-git-is-your-source-of-truth-collapsible.adoc[Part 3: Git Is Your Source of Truth]
 endif::[]
