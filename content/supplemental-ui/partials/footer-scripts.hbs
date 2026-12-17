@@ -1,15 +1,46 @@
+<script defer src="{{uiRootPath}}/js/vendor/clipboard.js"></script>
+<script defer src="{{uiRootPath}}/js/site.js"></script>
+<script defer src="{{uiRootPath}}/js/vendor/highlight.js"></script>
 <script>
-// Open lab screenshots in a new browser tab on click
+// Lightbox for images and Mermaid diagrams
 document.addEventListener('DOMContentLoaded', function () {
-  document.querySelectorAll('.content img').forEach(function (img) {
-    if (img.closest('a')) return; // already wrapped
-    var a = document.createElement('a');
-    a.href = img.src;
-    a.target = '_blank';
-    a.rel = 'noopener';
-    a.title = 'Click to open image in new tab';
-    img.parentNode.insertBefore(a, img);
-    a.appendChild(img);
+  function addHints() {
+    document.querySelectorAll('.imageblock, .mermaid').forEach(function (el) {
+      if (el.querySelector('.lightbox-hint')) return;
+      if (el.classList.contains('imageblock') && el.querySelector('.mermaid')) return;
+      if (el.classList.contains('mermaid') && !el.querySelector('svg')) return;
+      var hint = document.createElement('span');
+      hint.className = 'lightbox-hint';
+      hint.textContent = 'Click to enlarge';
+      el.appendChild(hint);
+    });
+  }
+  function openLightbox(content) {
+    var overlay = document.createElement('div');
+    overlay.className = 'lightbox-overlay';
+    var close = document.createElement('span');
+    close.className = 'lightbox-close';
+    close.innerHTML = '&times;';
+    overlay.appendChild(close);
+    overlay.appendChild(content);
+    document.body.appendChild(overlay);
+    document.body.style.overflow = 'hidden';
+    function dismiss() {
+      overlay.remove();
+      document.body.style.overflow = '';
+    }
+    overlay.addEventListener('click', dismiss);
+    document.addEventListener('keydown', function esc(e) {
+      if (e.key === 'Escape') { dismiss(); document.removeEventListener('keydown', esc); }
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var svg = e.target.closest('.mermaid svg');
+    if (svg) { e.preventDefault(); var svgClone = svg.cloneNode(true); svgClone.style.transform = 'none'; openLightbox(svgClone); return; }
+    var img = e.target.closest('.imageblock img');
+    if (img) { e.preventDefault(); var imgClone = img.cloneNode(true); imgClone.style.transform = 'none'; openLightbox(imgClone); }
   });
+  addHints();
+  new MutationObserver(addHints).observe(document.body, { childList: true, subtree: true });
 });
 </script>

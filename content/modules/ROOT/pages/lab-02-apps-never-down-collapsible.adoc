@@ -1,4 +1,4 @@
-= Module 2: Apps That Never Go Down
+= Part 2: Apps That Never Go Down
 :source-highlighter: rouge
 :toc: macro
 :toclevels: 2
@@ -23,7 +23,7 @@ By the end of this module, you'll be able to:
 
 === OpenShift web console
 
-Click the *Console* tab on the right side of this lab interface.
+Click the *OpenShift Console* tab on the right side of this lab interface.
 
 Log in with these credentials:
 
@@ -51,12 +51,13 @@ Log in to the cluster:
 
 [source,role="execute",subs="attributes+"]
 ----
-oc login {openshift_api_url} --username {user} --password {password}
+oc login {openshift_api_url} \
+  --username {user} \
+  --password {password}
 ----
 
-[%collapsible]
-.Expected output
-====
+_Expected output:_
+
 [subs="attributes+"]
 ----
 Login successful.
@@ -68,7 +69,6 @@ You have access to the following projects and can switch between them with 'oc p
 
 Using project "{user}-datasphere".
 ----
-====
 
 === Your lab projects
 
@@ -77,64 +77,57 @@ Two projects are relevant to this lab:
 * `{user}-datasphere`: the pre-deployed DataSphere app -- this is what you'll observe and break in Section 1
 * `{user}-lab`: your clean workspace -- this is where you'll build your own resilient stack in Section 2
 
-=== Step 0.1: Open the DataSphere app
-
-[%collapsible]
-.Using the Terminal (CLI)
-====
+[#step-0-1,start=1]
+. **Open the DataSphere app**
++
+**Using the Terminal (CLI)**
++
 Make sure you're in the `{user}-datasphere` project:
-
++
 [source,role="execute",subs="attributes+"]
 ----
 oc project {user}-datasphere
 ----
-
-[%collapsible]
-.Expected output
-=====
++
+_Expected output:_
++
 [subs="attributes+"]
 ----
 Already on project "{user}-datasphere" on server "{openshift_api_url}".
 ----
-=====
-
++
 Get the application URL:
-
++
 [source,role="execute"]
 ----
 oc get route datasphere-ui
 ----
-
-[%collapsible]
-.Expected output
-=====
++
+_Expected output:_
++
 [subs="attributes+"]
 ----
 NAME            HOST/PORT                                                                           PATH   SERVICES        PORT   TERMINATION     WILDCARD
 datasphere-ui   datasphere-ui-{user}-datasphere.{openshift_cluster_ingress_domain}                        datasphere-ui   8080   edge/Redirect   None
 ----
-=====
-
++
 Copy the URL from the `HOST/PORT` column and open it in a new browser tab.
-====
-
-[%collapsible]
-.Using the Web Console
-====
++
+**Using the Web Console**
++
 Make sure you are in the *`{user}-datasphere`* project. If you followed the *Get connected*
 steps above, you should already be there. If not, click the project name at the top of the
 page and select *`{user}-datasphere`*.
-
++
 In the left navigation, expand *Networking* and click *Routes*.
-
 // SCREENSHOT NEEDED: Networking → Routes in {user}-datasphere, showing datasphere-ui route with URL in Location column
++
 image::console-guide/lab-02-apps-never-down/01-routes-datasphere-ui.png[Routes list showing the datasphere-ui route with its URL in the Location column]
-
++
 Click the URL in the *Location* column to open the DataSphere app in a new browser tab.
-====
-
++
 You should see the DataSphere map with datacenter sites displayed across the globe.
-
++
 NOTE: If you're already familiar with ReplicaSets and manual scaling, skip ahead to
 <<auto-scaling-under-load>> to see auto-scaling in action.
 
@@ -143,240 +136,220 @@ NOTE: If you're already familiar with ReplicaSets and manual scaling, skip ahead
 The pre-deployed DataSphere app has resilience features already configured: a ReplicaSet,
 an auto-scaler, and health probes. In this section you'll interact with each one directly.
 
-=== Step 1.1: Delete a pod
-
+[#step-1-1,start=1]
+. **Delete a pod**
++
 A ReplicaSet is the controller that ensures a specified number of pod replicas are running
 at any time. When a pod is deleted or crashes, the ReplicaSet creates a replacement immediately.
-
-[%collapsible]
-.Using the Terminal (CLI)
-====
++
+**Using the Terminal (CLI)**
++
 Check how many UI pods are running:
-
++
 [source,role="execute"]
 ----
 oc get pods --selector component=ui
 ----
-
-[%collapsible]
-.Expected output
-=====
++
+_Expected output:_
++
 ----
 NAME                             READY   STATUS    RESTARTS   AGE
 datasphere-ui-7c9d8e6f4-m3n7p   1/1     Running   0          10m
 ----
-=====
-
++
 1 pod. Delete it:
-
++
 [source,role="execute"]
 ----
 oc delete pod $(oc get pod --selector component=ui -o jsonpath='{.items[0].metadata.name}')
 ----
-
-[%collapsible]
-.Expected output
-=====
++
+_Expected output:_
++
 ----
 pod "datasphere-ui-7c9d8e6f4-m3n7p" deleted
 ----
-=====
-
++
 Check the pods again:
-
++
 [source,role="execute"]
 ----
 oc get pods --selector component=ui
 ----
-
-[%collapsible]
-.Expected output
-=====
++
+_Expected output:_
++
 ----
 NAME                             READY   STATUS    RESTARTS   AGE
 datasphere-ui-7c9d8e6f4-pq8x2   1/1     Running   0          8s
 ----
-=====
-
++
 A new pod is already running. The ReplicaSet detected the missing pod and created a
 replacement automatically.
-====
-
-[%collapsible]
-.Using the Web Console
-====
++
+**Using the Web Console**
++
 In the left navigation, click *Workloads* → *Pods*.
-
 // SCREENSHOT NEEDED: Workloads → Pods in {user}-datasphere showing all 3 pods (api, redis, ui) Running with 0 Restarts
++
 image::console-guide/lab-02-apps-never-down/02-pods-list-all-running.png[Pods list showing all 3 DataSphere pods running with 0 restarts]
-
++
 You will see 3 pods running: the API, Redis, and UI. Note the *Restarts* column is 0 for all.
-
++
 Click the three-dot menu (*⋮*) to the right of the `datasphere-ui-*` pod and select *Delete Pod*.
-
 // SCREENSHOT NEEDED: Pods list with three-dot menu (⋮) open on the datasphere-ui pod, showing "Delete Pod" option
++
 image::console-guide/lab-02-apps-never-down/03-pods-delete-three-dot-menu.png[Pods list with the three-dot menu open on the datasphere-ui pod showing Delete Pod option]
-
++
 Click *Delete* in the confirmation dialog.
-
++
 Watch the list -- the deleted pod moves to *Terminating* while OpenShift immediately creates
 a replacement in *ContainerCreating*, then *Running*.
-
 // SCREENSHOT NEEDED: Pods list mid-replacement — old datasphere-ui pod in Terminating status, new pod in ContainerCreating or Running
++
 image::console-guide/lab-02-apps-never-down/04-pod-terminating-new-creating.png[Pods list showing old pod Terminating and new pod already starting]
-====
-
++
 OpenShift replaced the pod automatically through the ReplicaSet controller. With only 1
 replica, any pod failure causes a brief outage until the replacement starts.
 
-=== Step 1.2: Run multiple replicas
-
+[#step-1-2,start=2]
+. **Run multiple replicas**
++
 With 3 replicas, losing 1 pod leaves 2 still serving traffic -- no outage.
-
-[%collapsible]
-.Using the Terminal (CLI)
-====
++
+**Using the Terminal (CLI)**
++
 Scale the UI deployment to 3 replicas:
-
++
 [source,role="execute"]
 ----
 oc scale deployment datasphere-ui --replicas=3
 ----
-
-[%collapsible]
-.Expected output
-=====
++
+_Expected output:_
++
 ----
 deployment.apps/datasphere-ui scaled
 ----
-=====
-
++
 Wait until all 3 pods are ready:
-
++
 [source,role="execute"]
 ----
 oc wait --for=condition=ready pod --selector component=ui --timeout=60s
 ----
-
-[%collapsible]
-.Expected output
-=====
++
+_Expected output:_
++
 ----
 pod/datasphere-ui-7c9d8e6f4-pq8x2 condition met
 pod/datasphere-ui-7c9d8e6f4-rs1k9 condition met
 pod/datasphere-ui-7c9d8e6f4-tv4j6 condition met
 ----
-=====
-
++
 Now delete one pod:
-
++
 [source,role="execute"]
 ----
 oc delete pod $(oc get pod --selector component=ui -o jsonpath='{.items[0].metadata.name}')
 ----
-
++
 Check the pods again immediately:
-
++
 [source,role="execute"]
 ----
 oc get pods --selector component=ui
 ----
-
-[%collapsible]
-.Expected output
-=====
++
+_Expected output:_
++
 ----
 NAME                             READY   STATUS    RESTARTS   AGE
 datasphere-ui-7c9d8e6f4-pq8x2   1/1     Running   0          5m
 datasphere-ui-7c9d8e6f4-rs1k9   1/1     Running   0          4m
 datasphere-ui-7c9d8e6f4-zt9w1   0/1     Running   0          3s
 ----
-=====
-
++
 2 pods continue serving traffic. The third is already starting. The Service never stops
 routing to the 2 healthy pods -- no outage.
-====
-
-[%collapsible]
-.Using the Web Console
-====
++
+**Using the Web Console**
++
 In the left navigation, click *Workloads* → *Deployments*, then click *datasphere-ui*.
-
 // SCREENSHOT NEEDED: Workloads → Deployments → datasphere-ui detail page, showing the pod donut/count and the Actions menu
++
 image::console-guide/lab-02-apps-never-down/05-deployment-datasphere-ui.png[datasphere-ui Deployment detail page showing current pod count]
-
++
 Click *Actions* → *Edit Pod count*. Change the value to `3` and click *Save*.
-
 // SCREENSHOT NEEDED: Edit Pod count dialog with value changed to 3, before clicking Save
++
 image::console-guide/lab-02-apps-never-down/06-edit-pod-count-dialog.png[Edit Pod count dialog set to 3]
-
++
 Click the *Pods* tab and wait until all 3 replicas show `1/1` in the *Ready* column.
-
 // SCREENSHOT NEEDED: Pods tab on datasphere-ui Deployment detail page showing all 3 replicas at 1/1 Running
++
 image::console-guide/lab-02-apps-never-down/07-pods-3-replicas-running.png[Pods tab showing all 3 datasphere-ui replicas in Running state]
-
++
 Return to *Workloads* → *Pods*. Click the three-dot menu (*⋮*) on any `datasphere-ui-*`
 pod and select *Delete Pod* → *Delete*.
-
 // SCREENSHOT NEEDED: Pods list (Workloads → Pods) showing 3 datasphere-ui pods, with three-dot menu open on one showing Delete Pod
++
 image::console-guide/lab-02-apps-never-down/08-pods-delete-with-3-replicas.png[Pods list showing delete action on one of 3 running datasphere-ui pods]
-
++
 Watch the list: the deleted pod terminates while the 2 survivors keep running. OpenShift
 starts a third replacement immediately. The Service kept routing to the 2 healthy pods
 throughout -- no outage.
-====
-
++
 [NOTE]
 ====
 With multiple replicas, the Service load-balances across all pods with matching labels.
 Losing 1 pod out of 3 means the other 2 handle requests without interruption. This is
 why production workloads always run more than 1 replica.
 ====
-
++
 [[auto-scaling-under-load]]
-=== Step 1.3: Auto-scaling under load
 
+[#step-1-3,start=3]
+. **Auto-scaling under load**
++
 You just scaled manually. That works, but it requires you to be watching. What if traffic
 spikes at 3am?
-
++
 The Horizontal Pod Autoscaler (HPA) watches CPU metrics and automatically adjusts the pod
 count. When CPU climbs above a threshold, it adds pods. When load drops, it removes them.
 The pre-deployed DataSphere API already has an HPA configured.
-
-[%collapsible]
-.Using the Terminal (CLI)
-====
++
+**Using the Terminal (CLI)**
++
 Check the current HPA:
-
++
 [source,role="execute"]
 ----
 oc get hpa
 ----
-
-[%collapsible]
-.Expected output
-=====
++
+_Expected output:_
++
 ----
 NAME             REFERENCE                   TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
 datasphere-api   Deployment/datasphere-api   cpu: 12%/50%   1         5         1          15m
 ----
-=====
-
++
 The `TARGETS` column shows current CPU utilization versus the 50% threshold that triggers
 scaling. The following command combines several views into a live dashboard -- run it now,
 then drag the DataSphere *Simulated Traffic* slider to about *50%*:
-
++
 [source,role="execute"]
 ----
 watch -n 2 "echo '=== Auto-Scaler ==='; oc get hpa; echo; echo '=== Pod CPU ==='; oc adm top pods --selector component=api; echo; echo '=== Pods ==='; oc get pods --selector component=api"
 ----
-
++
 NOTE: Make sure the DataSphere slider is at 0% before starting. If the API has already
 scaled up from earlier activity, the HPA numbers will not reflect a clean baseline.
-
-[%collapsible]
-.Expected output (after load applied)
-=====
++
+_Expected output (after load applied):_
++
 ----
 === Auto-Scaler ===
 NAME             REFERENCE                   TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
@@ -398,32 +371,28 @@ datasphere-api-5d4f8b7c9-ghi56   1/1     Running   0          5m
 datasphere-api-5d4f8b7c9-xyz99   1/1     Running   0          22s
 datasphere-api-5d4f8b7c9-wv3r2   1/1     Running   0          10s
 ----
-=====
-
++
 Slide back to *0%*. The HPA scales down over about 20 seconds. Press `Ctrl+C` to stop the watch.
-====
-
-[%collapsible]
-.Using the Web Console
-====
++
+**Using the Web Console**
++
 In the left navigation, click *Workloads* → *HorizontalPodAutoscalers*. Click *datasphere-api*.
-
 // SCREENSHOT NEEDED: Workloads → HorizontalPodAutoscalers → datasphere-api detail page, showing Min/Max replicas, Current replicas, and the Conditions section
++
 image::console-guide/lab-02-apps-never-down/09-hpa-details.png[HPA detail page showing current replicas, desired replicas, min and max settings]
-
++
 This page shows *Current replicas* and *Desired replicas* in real time.
-
++
 Open the `datasphere-api` Deployment (*Workloads* → *Deployments* → *datasphere-api*) and
 click the *Metrics* tab for a live CPU graph.
-
 // SCREENSHOT NEEDED: datasphere-api Deployment → Metrics tab showing CPU usage graph (capture while load is being applied so the spike is visible)
++
 image::console-guide/lab-02-apps-never-down/10-deployment-api-metrics.png[datasphere-api Metrics tab showing the CPU usage graph]
-
++
 Drag the *Simulated Traffic* slider in the DataSphere app to about *50%* and watch the
 *Current replicas* count climb on the HPA page as CPU crosses the threshold. Slide back
 to *0%* when done.
-====
-
++
 [NOTE]
 ====
 The HPA scales up quickly (within 15--30 seconds of crossing the threshold) but scales
@@ -432,64 +401,60 @@ window for demo purposes. The production default is 5 minutes: this prevents osc
 if load fluctuates up and down.
 ====
 
-=== Step 1.4: Health probe: detect a sick pod
-
+[#step-1-4,start=4]
+. **Health probe: detect a sick pod**
++
 What if a pod is still running but broken? A crashed pod gets replaced by the ReplicaSet,
 but a sick pod that's alive and consuming normal CPU needs a different mechanism: the liveness probe.
-
++
 The DataSphere API has a liveness probe on the `/health` endpoint. If it fails 3 times in a
 row, OpenShift restarts the container. A readiness probe on the same endpoint removes the pod
 from the Service load balancer the moment it stops passing -- so no traffic reaches the broken pod.
-
++
 Trigger a health failure. Switch to the *Terminal* tab and run:
-
++
 [source,role="execute",subs="attributes+"]
 ----
 curl -s -X POST https://$(oc get route datasphere-ui -o jsonpath='{.spec.host}')/api/break
 ----
-
-[%collapsible]
-.Expected output
-====
++
+_Expected output:_
++
 ----
 {"status":"broken","message":"Health check will now fail. OCP will restart this pod."}
 ----
-====
-
++
 NOTE: This request hit 1 of the API pods through the Service load balancer. Only that pod
 has its health flag set to broken -- the others remain healthy.
-
-[%collapsible]
-.Using the Terminal (CLI)
-====
++
+**Using the Terminal (CLI)**
++
 Watch the pods:
-
++
 [source,role="execute"]
 ----
 watch oc get pods --selector component=api
 ----
-
++
 Within 30 seconds, the *RESTARTS* column increments on one pod. Press `Ctrl+C` to stop.
-====
-
-[%collapsible]
-.Using the Web Console
-====
++
+**Using the Web Console**
++
 Go to *Workloads* → *Pods* and watch the `datasphere-api-*` pods. Within about 40 seconds:
-
-. One pod shows `0/1` in the *Ready* column: the readiness probe pulled it from the Service
-. The *Restarts* counter increments: the liveness probe restarted the container
-
++
+[arabic,start=1]
+.. One pod shows `0/1` in the *Ready* column: the readiness probe pulled it from the Service
+.. The *Restarts* counter increments: the liveness probe restarted the container
 // SCREENSHOT NEEDED: Workloads → Pods showing datasphere-api pods — one pod with Restarts = 1 (or showing 0/1 Ready transitioning), others still Running
++
 image::console-guide/lab-02-apps-never-down/11-pods-api-probe-restart.png[Pods list showing one datasphere-api pod with Restarts incremented to 1]
-
++
 TIP: Click the restarted API pod name and open the *Events* tab to see the liveness probe
 failure events that triggered the restart.
-====
-
++
 [NOTE]
 ====
-Notice the difference from Step 1.1: deleting a pod removes it entirely and the ReplicaSet
+Notice the difference from <<step-1-1,Step 1.1>>: deleting a pod removes it entirely and the ReplicaSet
 creates a replacement. Here, the liveness probe *restarts* the existing container in place.
 Probes catch sick applications; ReplicaSets catch dead ones.
 ====
@@ -499,62 +464,56 @@ Probes catch sick applications; ReplicaSets catch dead ones.
 Now you know what the resilience features look like. In this section you'll deploy the same
 DataSphere stack in your own project and configure each resilience feature from scratch.
 
-=== Step 2.1: Switch to your lab project
-
-[%collapsible]
-.Using the Terminal (CLI)
-====
+[#step-2-1,start=1]
+. **Switch to your lab project**
++
+**Using the Terminal (CLI)**
++
 [source,role="execute",subs="attributes+"]
 ----
 oc project {user}-lab
 ----
-
-[%collapsible]
-.Expected output
-=====
++
+_Expected output:_
++
 [subs="attributes+"]
 ----
 Now using project "{user}-lab" on server "{openshift_api_url}".
 ----
-=====
-====
-
-[%collapsible]
-.Using the Web Console
-====
++
+**Using the Web Console**
++
 In the top-left corner of the navigation panel, click the current project name to open the
 project selector. Select *`{user}-lab`* from the list.
-
 // SCREENSHOT NEEDED: Project selector dropdown open in Core Platform view with {user}-lab highlighted
++
 image::console-guide/lab-02-apps-never-down/19-project-selector-lab.png[Project selector dropdown showing user-lab highlighted and ready to select]
-====
 
-=== Step 2.2: Deploy the full stack
-
+[#step-2-2,start=2]
+. **Deploy the full stack**
++
 A Helm chart bundles all the Kubernetes manifests for an application -- Deployments, Services,
 Routes, ConfigMaps -- into a single installable package with configurable values. Instead of
 running multiple `oc create` commands, you run one `helm install`.
-
++
 You'll install DataSphere with the resilience features deliberately disabled: no probes, no
 resource limits, no auto-scaler. This gives you a clean baseline so you can add each feature
 yourself and see exactly what each piece does.
-
++
 NOTE: In production you'd ship with all resilience features enabled from day one. We're
 stripping them here so you can build them up step by step and understand what each one provides.
-
-[%collapsible]
-.Using the Terminal (CLI)
-====
++
+**Using the Terminal (CLI)**
++
 Install DataSphere with resilience features disabled:
-
++
 [source,role="execute",subs="attributes+"]
 ----
 helm install datasphere {gitea_url}/api/packages/gitea-admin/helm/datasphere-{datasphere_helm_version}.tgz --set api.hpa.enabled=false --set api.probes.enabled=false --set api.resources.enabled=false
 ----
-
-[%collapsible]
-.Expected output
-=====
++
+_Expected output:_
++
 ----
 NAME: datasphere
 LAST DEPLOYED: ...
@@ -562,18 +521,16 @@ NAMESPACE: ...
 STATUS: deployed
 REVISION: 1
 ----
-=====
-
++
 Wait until all pods are ready:
-
++
 [source,role="execute"]
 ----
 watch oc get pods
 ----
-
-[%collapsible]
-.Expected output (when ready)
-=====
++
+_Expected output (when ready):_
++
 [subs="attributes+"]
 ----
 NAME                                    READY   STATUS    RESTARTS   AGE
@@ -581,259 +538,240 @@ datasphere-api-6b8c9d7f5-x4k2m         1/1     Running   0          30s
 datasphere-redis-69c8864976-v668h       1/1     Running   0          30s
 datasphere-ui-597f67c7bc-m3n7p          1/1     Running   0          30s
 ----
-=====
-
++
 Press `Ctrl+C` when all pods show `1/1 Running`.
-
++
 Get the application URL and open it in a new browser tab:
-
++
 [source,role="execute"]
 ----
 oc get route datasphere-ui
 ----
-====
-
-[%collapsible]
-.Using the Web Console
-====
-. In the top navigation bar, click *Quick create* and select *Import YAML* to open the YAML editor.
-. Paste the following into the editor:
++
+**Using the Web Console**
++
+[arabic,start=1]
+.. In the top navigation bar, click *Quick create* and select *Import YAML* to open the YAML editor.
+.. Paste the following into the editor:
 +
 [source,yaml,role="copypaste"]
 ----
 include::partial$datasphere-lab-manifests.yaml[]
 ----
 +
-. Click *Create*.
-
+[arabic,start=1]
+.. Click *Create*.
 // SCREENSHOT NEEDED: Import YAML editor (⊕ button) in {user}-lab with DataSphere manifests pasted in, Create button visible at bottom
++
 image::console-guide/lab-02-apps-never-down/12-import-yaml-datasphere.png[Import YAML editor with DataSphere manifests pasted in and Create button visible]
-
++
 When all resources show *Created* status:
-
 // SCREENSHOT NEEDED: Post-create resource list showing all DataSphere resources (Deployments, Services, Route, ConfigMap) with green Created status
++
 image::console-guide/lab-02-apps-never-down/13-resources-created.png[Resources created list showing all DataSphere resources with green Created status]
-
++
 Go to *Networking* → *Routes* and click the `datasphere-ui` URL to open the app. Wait for
 all pods to show `1/1` in *Workloads* → *Pods* before continuing.
-
++
 NOTE: The YAML manifest deliberately excludes the auto-scaler, health probes, and resource
 requests. You will configure each one in the steps below.
-====
 
-=== Step 2.3: Add resource limits and auto-scaling
-
+[#step-2-3,start=3]
+. **Add resource limits and auto-scaling**
++
 The HPA needs CPU metrics to make scaling decisions. Resource requests define the baseline
 ("25 millicores is what this pod needs at rest") -- without them, the HPA has nothing to
 measure against.
-
-[%collapsible]
-.Using the Terminal (CLI)
-====
++
+**Using the Terminal (CLI)**
++
 Set resource requests and limits on the API deployment:
-
++
 [source,role="execute"]
 ----
 oc set resources deployment/datasphere-api --requests=cpu=25m,memory=64Mi --limits=cpu=100m,memory=128Mi
 ----
-
-[%collapsible]
-.Expected output
-=====
++
+_Expected output:_
++
 ----
 deployment.apps/datasphere-api resource requirements updated
 ----
-=====
-
++
 Create the HPA with a minimum of 2 replicas:
-
++
 [source,role="execute"]
 ----
 oc autoscale deployment/datasphere-api --min=2 --max=5 --cpu=50%
 ----
-
-[%collapsible]
-.Expected output
-=====
++
+_Expected output:_
++
 ----
 horizontalpodautoscaler.autoscaling/datasphere-api autoscaled
 ----
-=====
-
++
 Check the HPA. It takes about 60 seconds for the metrics server to report the first CPU reading:
-
++
 [source,role="execute"]
 ----
 oc get hpa
 ----
-
-[%collapsible]
-.Expected output (initial)
-=====
++
+_Expected output (initial):_
++
 ----
 NAME             REFERENCE                   TARGETS              MINPODS   MAXPODS   REPLICAS   AGE
 datasphere-api   Deployment/datasphere-api   cpu: <unknown>/50%   2         5         1          10s
 ----
-=====
-
++
 NOTE: `REPLICAS` shows 1 briefly even though `--min=2` was set -- the HPA enforces the
 minimum after the first metrics collection cycle, about 60 seconds after creation.
-
++
 After about 60 seconds, check again:
-
++
 [source,role="execute"]
 ----
 oc get hpa
 ----
-
-[%collapsible]
-.Expected output (after metrics available)
-=====
++
+_Expected output (after metrics available):_
++
 ----
 NAME             REFERENCE                   TARGETS              MINPODS   MAXPODS   REPLICAS   AGE
 datasphere-api   Deployment/datasphere-api   cpu: 8%/50%          2         5         2          90s
 ----
-=====
-====
-
-[%collapsible]
-.Using the Web Console
-====
-. In *Workloads* → *Deployments*, click *datasphere-api*, then click *Actions* → *Edit resource limits*.
-
++
+**Using the Web Console**
++
+[arabic,start=1]
+.. In *Workloads* → *Deployments*, click *datasphere-api*, then click *Actions* → *Edit resource limits*.
 // SCREENSHOT NEEDED: Actions → Edit resource limits dialog on datasphere-api Deployment with CPU/Memory Request and Limit fields filled in (25m/100m CPU, 64Mi/128Mi memory)
++
 image::console-guide/lab-02-apps-never-down/14-edit-resource-limits.png[Edit resource limits dialog showing CPU and Memory Request and Limit fields]
-
-. Set these values and click *Save*:
++
+[arabic,start=1]
+.. Set these values and click *Save*:
 +
 * *CPU Request*: `25m`
 * *CPU Limit*: `100m`
 * *Memory Request*: `64Mi`
 * *Memory Limit*: `128Mi`
-
-. Click *Actions* → *Add HorizontalPodAutoscaler*.
-
++
+[arabic,start=1]
+.. Click *Actions* → *Add HorizontalPodAutoscaler*.
 // SCREENSHOT NEEDED: Actions → Add HorizontalPodAutoscaler form on datasphere-api, filled in with Name=datasphere-api, Min=2, Max=5, CPU=50
++
 image::console-guide/lab-02-apps-never-down/15-add-hpa-form.png[Add HorizontalPodAutoscaler form showing Name, Minimum Pods, Maximum Pods and CPU Utilization fields]
-
-. Fill in the form and click *Save*:
++
+[arabic,start=1]
+.. Fill in the form and click *Save*:
 +
 * *Name*: `datasphere-api`
 * *Minimum Pods*: `2`
 * *Maximum Pods*: `5`
 * *CPU Utilization*: `50`
-====
-
++
 A few things worth knowing about the HPA you just created:
-
++
 * *`--cpu` threshold*: 50% is a reasonable starting point. Latency-sensitive services
   might use 30% (more headroom before scaling kicks in); batch workloads might use 70%.
-
++
 * *Scale-down stabilization window*: The HPA you just created uses the production default
   of 5 minutes before removing pods after load drops. The pre-deployed DataSphere uses
   20 seconds for demo purposes. The longer window prevents oscillation if load fluctuates.
-
++
 * *Multiple metrics*: HPA can also scale on memory, custom metrics, or external metrics
   like message queue depth. CPU is the most common starting point.
-
-Now test it. Open the DataSphere app you deployed in Step 2.2 and drag the
++
+Now test it. Open the DataSphere app you deployed in <<step-2-2,Step 2.2>> and drag the
 *Simulated Traffic* slider to about *50%*:
-
-[%collapsible]
-.Using the Terminal (CLI)
-====
++
+**Using the Terminal (CLI)**
++
 [source,role="execute"]
 ----
 watch -n 2 "echo '=== Auto-Scaler ==='; oc get hpa; echo; echo '=== Pods ==='; oc get pods --selector component=api"
 ----
-
++
 Watch the replica count climb past 2 as CPU crosses 50%. Slide back to *0%* when done,
 then press `Ctrl+C`. Note that scale-down takes up to 5 minutes with the production
 stabilization window -- you don't need to wait for it.
-====
-
-[%collapsible]
-.Using the Web Console
-====
++
+**Using the Web Console**
++
 Watch the HPA details page (*Workloads* → *HorizontalPodAutoscalers* → *datasphere-api*).
 The *Current replicas* count climbs as CPU crosses the threshold.
-
 // SCREENSHOT NEEDED: HPA details page while scaled up — showing Current replicas > 2, Desired replicas climbing, and Last scale time updated
++
 image::console-guide/lab-02-apps-never-down/20-hpa-scaled-up.png[HPA detail page showing Current replicas at 4 or 5 with Last scale time updated after load was applied]
-
++
 Slide back to *0%* when done.
-====
 
-=== Step 2.4: Add health probes
-
+[#step-2-4,start=4]
+. **Add health probes**
++
 The HPA handles capacity. Health probes handle a different failure mode: a pod that's alive
 and consuming normal CPU, but silently broken. Without probes, that pod keeps receiving
 traffic even though every request fails.
-
++
 Two probe types work together here:
-
++
 * *Liveness probe*: asks "is this container alive?" -- if it fails enough times, OpenShift restarts it
 * *Readiness probe*: asks "can this container handle traffic right now?" -- if it fails, the Service stops sending requests to that pod
-
-[%collapsible]
-.Using the Terminal (CLI)
-====
++
+**Using the Terminal (CLI)**
++
 Add a liveness probe:
-
++
 [source,role="execute"]
 ----
 oc set probe deployment/datasphere-api --liveness --get-url=http://:8080/health --initial-delay-seconds=10 --period-seconds=10 --failure-threshold=3
 ----
-
-[%collapsible]
-.Expected output
-=====
++
+_Expected output:_
++
 ----
 deployment.apps/datasphere-api probes updated
 ----
-=====
-
++
 Add a readiness probe:
-
++
 [source,role="execute"]
 ----
 oc set probe deployment/datasphere-api --readiness --get-url=http://:8080/health --initial-delay-seconds=5 --period-seconds=5
 ----
-
-[%collapsible]
-.Expected output
-=====
++
+_Expected output:_
++
 ----
 deployment.apps/datasphere-api probes updated
 ----
-=====
-
++
 Verify both are configured:
-
++
 [source,role="execute"]
 ----
 oc describe deployment datasphere-api | grep -E "Liveness:|Readiness:"
 ----
-
-[%collapsible]
-.Expected output
-=====
++
+_Expected output:_
++
 ----
     Liveness:   http-get http://:8080/health delay=10s timeout=1s period=10s #success=1 #failure=3
     Readiness:  http-get http://:8080/health delay=5s timeout=1s period=5s #success=1 #failure=3
 ----
-=====
-====
-
-[%collapsible]
-.Using the Web Console
-====
-. On the *datasphere-api* Deployment detail page, click *Actions* → *Add Health Checks*.
-
++
+**Using the Web Console**
++
+[arabic,start=1]
+.. On the *datasphere-api* Deployment detail page, click *Actions* → *Add Health Checks*.
 // SCREENSHOT NEEDED: Actions → Add Health Checks page on datasphere-api Deployment, showing the Liveness, Readiness, and Startup probe sections before filling them in
++
 image::console-guide/lab-02-apps-never-down/16-add-health-checks.png[Add health checks page showing Liveness, Readiness, and Startup probe sections]
-
-. Click *+ Add Liveness probe* and fill in:
++
+[arabic,start=1]
+.. Click *+ Add Liveness probe* and fill in:
 +
 * *Type*: `HTTP GET`
 * *Path*: `/health`
@@ -843,8 +781,9 @@ image::console-guide/lab-02-apps-never-down/16-add-health-checks.png[Add health 
 * *Failure threshold*: `3`
 +
 Click the *✓* (checkmark) icon at the bottom of the probe section to confirm it.
-
-. Click *+ Add Readiness probe* and fill in:
++
+[arabic,start=1]
+.. Click *+ Add Readiness probe* and fill in:
 +
 * *Type*: `HTTP GET`
 * *Path*: `/health`
@@ -853,89 +792,80 @@ Click the *✓* (checkmark) icon at the bottom of the probe section to confirm i
 * *Period*: `5`
 +
 Click the *✓* (checkmark) icon to confirm this probe as well.
-
 // SCREENSHOT NEEDED: Add Health Checks page with both Liveness (HTTP GET /health, port 8080, delay 10s, period 10s, failure 3) and Readiness (HTTP GET /health, port 8080, delay 5s, period 5s) filled in, before clicking Add
++
 image::console-guide/lab-02-apps-never-down/17-probes-configured.png[Add Health Checks page showing both liveness and readiness probes filled in before clicking Add]
-
-. Click *Add*.
-====
-
++
+[arabic,start=1]
+.. Click *Add*.
++
 A few settings worth knowing:
-
++
 * *`initialDelaySeconds`*: How long to wait before the first check. If your app takes 30
   seconds to start up, set this to 35 -- too short and the probe restarts the app before
   it finishes booting, creating a restart loop.
-
++
 * *`failureThreshold`*: How many consecutive failures before action. Setting 1 is too
   aggressive; setting 10 is too forgiving. 3 is a reasonable default.
-
++
 * *`timeoutSeconds`*: How long to wait for a response before counting it as a failure.
   The default is 1 second. Increase this for health endpoints that call downstream services.
 
-=== Step 2.5: Test the probes
-
+[#step-2-5,start=5]
+. **Test the probes**
++
 Wait for the API pods to settle after the probe rollout:
-
-[%collapsible]
-.Using the Terminal (CLI)
-====
++
+**Using the Terminal (CLI)**
++
 [source,role="execute"]
 ----
 oc wait --for=condition=ready pod --selector component=api --timeout=90s
 ----
-====
-
-[%collapsible]
-.Using the Web Console
-====
++
+**Using the Web Console**
++
 In *Workloads* → *Pods*, wait until all `datasphere-api-*` pods show `1/1` in the *Ready* column.
-====
-
++
 Now break one pod's health:
-
++
 [source,role="execute"]
 ----
 curl -s -X POST https://$(oc get route datasphere-ui -o jsonpath='{.spec.host}')/api/break
 ----
-
-[%collapsible]
-.Expected output
-====
++
+_Expected output:_
++
 ----
 {"status":"broken","message":"Health check will now fail. OCP will restart this pod."}
 ----
-====
-
++
 NOTE: This hit one API pod through the Service load balancer. Only that pod is broken --
 the others continue serving traffic normally.
-
-[%collapsible]
-.Using the Terminal (CLI)
-====
++
+**Using the Terminal (CLI)**
++
 Watch the pods:
-
++
 [source,role="execute"]
 ----
 watch oc get pods --selector component=api
 ----
-
++
 Within 30 seconds, the *RESTARTS* column increments on one pod. OpenShift detected the
 unhealthy pod and restarted it automatically. Press `Ctrl+C` to stop.
-====
-
-[%collapsible]
-.Using the Web Console
-====
++
+**Using the Web Console**
++
 Go to *Workloads* → *Pods*. Within 40 seconds, the *Restarts* counter increments on one
 API pod.
-
 // SCREENSHOT NEEDED: Workloads → Pods in {user}-lab showing datasphere-api pods — one pod with Restarts = 1, others at 0, all Running
++
 image::console-guide/lab-02-apps-never-down/18-pods-api-probe-restart.png[Pods list showing one datasphere-api pod with Restarts incremented after liveness probe failure]
-
++
 TIP: Click the restarted pod name and open the *Events* tab to see the liveness probe
 failure events that triggered the restart.
-====
-
++
 No alert fired. No one had to intervene. The platform detected the sick pod and fixed it.
 
 == Module summary
@@ -950,6 +880,7 @@ With what you configured today, none of that requires a human:
 * The *liveness probe* catches the degraded pod and restarts it before the error rate budges
 
 [cols="1,2",options="header"]
+
 |===
 | What you did | How it works
 

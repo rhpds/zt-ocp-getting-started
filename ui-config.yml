@@ -16,7 +16,7 @@ tabs:
   - name: Terminal
     path: /terminal
     port: 443
-  - name: Client App
+  - name: DataSphere
     url: 'https://datasphere-ui-${USER}-datasphere.${DOMAIN}'
   - name: Gitea
     url: 'https://gitea.${DOMAIN}'

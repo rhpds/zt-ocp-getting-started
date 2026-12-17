@@ -1,0 +1,146 @@
+= Module 4: Deploy Everything with a Helm Chart
+:source-highlighter: rouge
+
+You deployed DataSphere in two stages: the UI from a container image, the API from source.
+That works, but in practice most teams don't run individual commands one at a time.
+They package their application as a *Helm chart* -- a single installable unit that deploys
+every component together.
+
+A chart is a directory of templated Kubernetes manifests plus a `values.yaml` file that controls
+configurable inputs (image tags, theme, replica count, and so on). When you run `helm install`,
+Helm renders those templates and submits all the resulting manifests to the cluster in one shot.
+It also records what it installed as a named *release*, so it can upgrade, roll back, or cleanly
+remove every resource it owns.
+
+
+[#step-4-1,start=1]
+. **Clean up the manual deployments**
++
+First, remove the resources you created manually in Module 3. Use the Terminal for this step --
+deleting multiple resource types is much faster from the CLI.
++
+[source,role="execute"]
+----
+oc delete all --selector app=datasphere-ui
+oc delete all --selector app=datasphere-api
+----
++
+_Expected output:_
++
+[subs="attributes+"]
+----
+service "datasphere-ui" deleted from {user}-lab namespace
+deployment.apps "datasphere-ui" deleted from {user}-lab namespace
+imagestream.image.openshift.io "datasphere-ui" deleted from {user}-lab namespace
+route.route.openshift.io "datasphere-ui" deleted from {user}-lab namespace
+service "datasphere-api" deleted from {user}-lab namespace
+deployment.apps "datasphere-api" deleted from {user}-lab namespace
+buildconfig.build.openshift.io "datasphere-api" deleted from {user}-lab namespace
+imagestream.image.openshift.io "datasphere-api" deleted from {user}-lab namespace
+----
++
+Verify the project is clean:
++
+[source,role="execute"]
+----
+oc get all
+----
++
+_Expected output:_
++
+[subs="attributes+"]
+----
+No resources found in {user}-lab namespace.
+----
+
+[#step-4-2,start=2]
+. **Switch to the Helm project and deploy**
++
+Switch to `{user}-lab-helm` -- this is a separate, clean namespace for the Helm deployment:
++
+**Using the Terminal (CLI)**
++
+[source,role="execute",subs="attributes+"]
+----
+oc project {user}-lab-helm
+----
++
+Install the DataSphere chart -- this deploys UI, API, and Redis in one command:
++
+[source,role="execute",subs="attributes+"]
+----
+helm install datasphere {gitea_url}/gitea-admin/datasphere-gitops/archive/main.tar.gz
+----
++
+_Expected output:_
++
+[subs="attributes+"]
+----
+NAME: datasphere
+LAST DEPLOYED: ...
+NAMESPACE: {user}-lab-helm
+STATUS: deployed
+REVISION: 1
+DESCRIPTION: Install complete
+TEST SUITE: None
+----
++
+`REVISION: 1` tells you this is the first install. Each `helm upgrade` increments the revision
+and Helm keeps the history -- you can roll back to any previous revision.
++
+Wait for all components:
++
+[source,role="execute"]
+----
+oc rollout status deployment/datasphere-ui && oc rollout status deployment/datasphere-api
+----
++
+_Expected output:_
++
+----
+deployment "datasphere-ui" successfully rolled out
+deployment "datasphere-api" successfully rolled out
+----
++
+**Using the Web Console**
++
+In the Project selector, switch to *`{user}-lab-helm`*.
++
+NOTE: The DataSphere chart is served from a direct Gitea URL and is not registered in the
+OpenShift Helm catalog. Run the `helm install` command from the Terminal as shown in the CLI
+steps above, then return here to verify the result.
++
+After the `helm install` completes, click *Helm* in the left navigation. The *datasphere*
+release appears with *Status: deployed* and *Revision: 1*.
+// SCREENSHOT NEEDED: Helm Releases page in {user}-lab-helm showing the datasphere release with Status: deployed and Revision: 1
++
+image::console-guide/lab-01-deploy-the-app/13-helm-releases-deployed.png[Helm Releases page showing the datasphere release deployed at Revision 1]
+
+[#step-4-3,start=3]
+. **Verify the application**
++
+**Using the Terminal (CLI)**
++
+[source,role="execute"]
+----
+oc get route datasphere-ui
+----
++
+Copy the URL from the `HOST/PORT` column and open it in your browser.
++
+**Using the Web Console**
++
+In *Topology*, all three components appear together -- UI, API, and Redis -- deployed as a
+single Helm release.
+// SCREENSHOT NEEDED: Topology view in {user}-lab-helm showing datasphere-ui, datasphere-api, AND datasphere-redis all deployed with solid blue rings (3 components from the Helm chart)
++
+image::console-guide/lab-01-deploy-the-app/14-topology-helm-all-three.png[Topology view showing datasphere-ui, datasphere-api, and datasphere-redis all deployed by the Helm chart]
++
+Click the *open URL* icon on `datasphere-ui` to open the application.
++
+All three components -- UI, API, and Redis -- fully operational, from a single command. Every
+resource you created across Module 3 was created here in one shot, plus a Redis database,
+with no opportunity for steps to be missed or applied in the wrong order.
++
+That completes the hands-on work for this part. xref:part-01-module-05-summary.adoc[Module 5]
+recaps what you did and what comes next.

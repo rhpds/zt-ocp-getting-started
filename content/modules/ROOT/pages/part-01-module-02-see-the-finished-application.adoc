@@ -1,0 +1,332 @@
+= Module 2: See the Finished Application
+:source-highlighter: rouge
+
+The DataSphere demo app is already running in your `{user}-datasphere` project.
+Before you build anything, let's see what the finished result looks like -- and understand
+what makes it work.
+
+
+[#step-2-1,start=1]
+. **Open the application**
++
+**Using the Terminal (CLI)**
++
+[source,role="execute",subs="attributes+"]
+----
+oc project {user}-datasphere
+----
++
+Get the application URL:
++
+[source,role="execute"]
+----
+oc get route datasphere-ui
+----
++
+Copy the URL from the `HOST/PORT` column. It is the same URL the *DataSphere* tab opens,
+so click that tab to view the application.
++
+**Using the Web Console**
++
+In the Core Platform view, click *`{user}-datasphere`* in the project list to open it.
+// SCREENSHOT NEEDED: Core Platform Projects list with {user}-datasphere highlighted/selected, showing the click target
++
+image::console-guide/lab-01-deploy-the-app/01-project-list-select-datasphere.png[Core Platform project list with user-datasphere highlighted]
++
+In the left navigation, expand *Networking* and click *Routes*.
+// SCREENSHOT NEEDED: Networking → Routes in {user}-datasphere showing datasphere-ui route with the URL in the Location column
++
+image::console-guide/lab-01-deploy-the-app/01b-routes-datasphere-ui.png[Routes list showing the datasphere-ui route and its URL in the Location column]
++
+The URL in the *Location* column is the one the *DataSphere* tab opens. Click that tab to
+view the application.
++
+You'll see a live map of global datacenter sites. Click a site to toggle its status and
+watch the map respond in real time.
+// SCREENSHOT NEEDED: DataSphere app in the browser showing the live world map with green datacenter dots
++
+image::console-guide/lab-01-deploy-the-app/01c-datasphere-app-live-map.png[DataSphere application showing the live world map with datacenter sites]
++
+TIP: The *DataSphere* tab opens the application inside the lab interface, next to this guide.
+Keep using the guide pane and switch to that tab as you work through this part.
+
+[#step-2-2,start=2]
+. **See what's running**
++
+**Using the Terminal (CLI)**
++
+[source,role="execute"]
+----
+oc get all
+----
++
+_Expected output:_
++
+[subs="attributes+"]
+----
+NAME                                    READY   STATUS    RESTARTS   AGE
+pod/datasphere-api-7d464fc7c4-xxxxx     1/1     Running   0          5m
+pod/datasphere-redis-69c8864976-xxxxx   1/1     Running   0          5m
+pod/datasphere-ui-597f67c7bc-xxxxx      1/1     Running   0          5m
+
+NAME                     TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)    AGE
+service/datasphere-api   ClusterIP   172.x.x.x        <none>        8080/TCP   5m
+service/datasphere-ui    ClusterIP   172.x.x.x        <none>        8080/TCP   5m
+service/redis            ClusterIP   172.x.x.x        <none>        6379/TCP   5m
+
+NAME                               READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/datasphere-api     1/1     1            1           5m
+deployment.apps/datasphere-redis   1/1     1            1           5m
+deployment.apps/datasphere-ui      1/1     1            1           5m
+
+NAME                                          DESIRED   CURRENT   READY   AGE
+replicaset.apps/datasphere-api-7d464fc7c4     1         1         1       5m
+replicaset.apps/datasphere-redis-69c8864976   1         1         1       5m
+replicaset.apps/datasphere-ui-597f67c7bc      1         1         1       5m
+
+NAME                                                 REFERENCE                   TARGETS        MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/datasphere-api   Deployment/datasphere-api   cpu: 16%/50%   1         5         1          5m
+
+NAME                                     HOST/PORT
+route.route.openshift.io/datasphere-ui   datasphere-ui-{user}-datasphere.apps.{openshift_cluster_ingress_domain}
+----
++
+Notice: three Pods, three Services, three Deployments -- but only one Route. The API and Redis
+have Services for internal communication, but only the frontend has a Route for external access.
++
+NOTE: You may see more than one `datasphere-api` pod if the Horizontal Pod Autoscaler (HPA)
+has already scaled the API up under simulated load -- that's expected. You may also see a
+`WARNING: apps.openshift.io/v1 DeploymentConfig is deprecated` line in the output; this comes
+from OpenShift's own internal components, not from DataSphere, and can be ignored.
++
+**Using the Web Console**
++
+In the left navigation, expand *Workloads* and click *Pods*.
++
+image::console-guide/lab-01-deploy-the-app/02-pods-list-all-running.png[Pods list showing all 3 DataSphere pods running]
++
+You'll see 3 pods: `datasphere-api`, `datasphere-redis`, and `datasphere-ui` -- all *Running*
+with *1/1* Ready.
++
+****
+*What about Redis?* Redis is an in-memory data store. The API uses it to keep datacenter
+state consistent across pod restarts and across multiple API replicas. You won't interact
+with Redis directly in this part -- it runs in the background as a supporting service.
+****
+
+[#step-2-3,start=3]
+. **Explore the Pod**
++
+A *Pod* is the smallest deployable unit in OpenShift. It wraps one or more containers and gives
+them a shared network and storage context. Pods are ephemeral -- they can be created, destroyed,
+and replaced at any time. A *Deployment* manages this lifecycle and ensures the right number of
+pods are always running.
++
+**Using the Terminal (CLI)**
++
+Inspect the frontend pod in detail. The `-l component=ui` flag selects pods by label:
++
+[source,role="execute"]
+----
+oc describe pod -l component=ui
+----
++
+_Expected output (key fields):_
++
+[subs="attributes+"]
+----
+Name:         datasphere-ui-597f67c7bc-xxxxx
+Namespace:    {user}-datasphere
+Labels:       app=datasphere
+              component=ui
+Containers:
+  ui:
+    Image:    {datasphere_ui_image}
+    Port:     8080/TCP
+    State:    Running
+    Ready:    True
+----
++
+NOTE: The actual output is longer -- it includes fields like Annotations, IP, Node,
+and QoS Class. The output above highlights only the fields relevant to this step.
++
+Notice the *Labels*: `app=datasphere` and `component=ui`. These are how OpenShift connects
+resources together -- Services find their Pods by matching these labels.
++
+Check the application logs:
++
+[source,role="execute"]
+----
+oc logs -l component=ui
+----
++
+These are the nginx access logs for the UI container. Each line records an HTTP request --
+the URL, status code, and response size. If you opened the app in your browser, you'll
+see `GET` requests for the page and its assets.
++
+NOTE: If you see no output, open the application URL in your browser first, then run the command again.
++
+**Using the Web Console**
++
+Click the name of the `datasphere-ui-*` pod to open its detail page.
++
+image::console-guide/lab-01-deploy-the-app/03-ui-pod-details.png[Pod detail page for datasphere-ui showing Running status, labels (app=datasphere, component=ui), and pod IP]
++
+Notice the *Labels* section: `app=datasphere` and `component=ui`. These labels are how the
+Service finds this pod.
++
+Click the *Logs* tab to see the live application logs. These are the nginx access logs for
+the UI container -- each line records an HTTP request with the URL, status code, and
+response size.
+
+[#step-2-4,start=4]
+. **Explore the Service**
++
+A *Service* gives your application a stable internal network address. Even if the Pod restarts
+and gets a new IP address, the Service address stays the same.
++
+**Using the Terminal (CLI)**
++
+[source,role="execute"]
+----
+oc describe service datasphere-ui
+----
++
+_Expected output (key fields):_
++
+----
+Name:              datasphere-ui
+Selector:          app=datasphere,component=ui
+Type:              ClusterIP
+Port:              8080/TCP
+Endpoints:         10.x.x.x:8080
+----
++
+NOTE: The actual output includes additional fields like Namespace, Labels, IP Family Policy,
+and Session Affinity. The output above highlights only the fields relevant to this step.
++
+Notice the *Selector* field: `app=datasphere,component=ui`. This label-based selection is how
+OpenShift connects resources together -- the Service routes traffic to every Pod that matches.
++
+**Using the Web Console**
++
+In the left navigation, expand *Networking* and click *Services*.
++
+image::console-guide/lab-01-deploy-the-app/04-services-list.png[Services list showing datasphere-api, datasphere-ui, and redis with their pod selectors and cluster IPs]
++
+Click *datasphere-ui* to open the Service detail page.
++
+image::console-guide/lab-01-deploy-the-app/05-service-ui-details.png[Service detail page for datasphere-ui showing pod selector, cluster IP, hostname, and port mapping]
++
+Notice the *Pod selector* field: `app=datasphere, component=ui`. The *Hostname* shows the
+internal DNS name -- `datasphere-ui.{user}-datasphere.svc.cluster.local` -- that other
+applications inside the cluster use to reach this Service by name.
+
+[#step-2-5,start=5]
+. **Explore the Route**
++
+A *Route* exposes a Service to traffic from outside the cluster. It provides a public hostname
+and handles TLS termination automatically.
++
+**Using the Terminal (CLI)**
++
+[source,role="execute"]
+----
+oc describe route datasphere-ui
+----
++
+_Expected output (key fields):_
++
+[subs="attributes+"]
+----
+Name:            datasphere-ui
+Host:            datasphere-ui-{user}-datasphere.{openshift_cluster_ingress_domain}
+TLS Termination: edge
+Insecure Policy: Redirect
+Service:         datasphere-ui
+Port:            8080
+----
++
+NOTE: As before, the actual output includes additional fields. This view highlights the
+key fields: the public hostname, TLS termination type, and which Service the Route targets.
++
+**Using the Web Console**
++
+In the left navigation, click *Routes*.
++
+image::console-guide/lab-01-deploy-the-app/06-routes-list.png[Routes list showing only the datasphere-ui route with Accepted status and its public URL]
++
+Notice there is only *one* Route: `datasphere-ui`. The API and Redis have Services for internal
+communication but no external Route. Click *datasphere-ui* to see the details.
++
+image::console-guide/lab-01-deploy-the-app/07-route-ui-details.png[Route detail page for datasphere-ui showing public URL, TLS termination edge, and target port 8080]
++
+The *Location* field is the public URL. OpenShift generates the hostname and manages TLS
+automatically -- you only need to configure further if you want to customize your TLS strategy.
+
+[#step-2-6,start=6]
+. **Why datasphere-api has no Route**
++
+The API only needs to be reachable from within the cluster, not from the internet.
+To see this, compare the Services list to the Routes list.
++
+**Using the Terminal (CLI)**
++
+Compare the Services to the Routes:
++
+[source,role="execute"]
+----
+oc get services
+----
++
+[source,role="execute"]
+----
+oc get routes
+----
++
+Three Services, but only one Route. The API and Redis are reachable inside the cluster
+by Service name, but only `datasphere-ui` has a Route for external access.
++
+**Using the Web Console**
++
+In the left navigation, click *Services*. The list shows three Services:
+`datasphere-api`, `datasphere-ui`, and `redis`. Now click *Routes* -- only one Route
+exists: `datasphere-ui`.
+// SCREENSHOT NEEDED: Routes page in {user}-datasphere showing only datasphere-ui — no route for datasphere-api or redis
++
+image::console-guide/lab-01-deploy-the-app/08-routes-one-only.png[Routes list showing only the datasphere-ui route — no route for datasphere-api or redis]
++
+Three Services, but only one Route. The API and Redis are reachable inside the cluster
+by Service name, but only `datasphere-ui` has a Route for external access.
++
+The UI talks to the API by Service name -- `datasphere-api` -- and OpenShift's internal DNS
+resolves it automatically.
++
+[[how-they-connect]]
+**How they connect**
++
+[mermaid]
+....
+flowchart TB
+    B["Browser"]
+    R["Route\n(datasphere-ui)"]
+    S["Service\n(stable internal IP)"]
+    P1["Pod\n(datasphere-ui-n7rlv)"]
+    P2["Pod\n(datasphere-ui-fgh12)"]:::dashed
+    P3["Pod\n(datasphere-ui-zxv9k)"]:::dashed
+
+    B -->|"HTTPS"| R
+    R --> S
+    S -->|"label selector"| P1
+    S -->|"label selector"| P2
+    S -->|"label selector"| P3
+
+    classDef dashed stroke-dasharray: 5 5
+....
++
+The Route knows which Service to send traffic to.
+The Service knows which Pods to forward requests to via label selectors.
+The Pod runs your container.
++
+Now that you've seen the finished application, it's time to build it yourself:
+xref:part-01-module-03-deploy-it-yourself.adoc[Module 3: Deploy It Yourself].

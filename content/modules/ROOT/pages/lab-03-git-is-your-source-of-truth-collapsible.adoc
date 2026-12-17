@@ -1,4 +1,4 @@
-= Module 3: Git Is Your Source of Truth
+= Part 3: Git Is Your Source of Truth
 :source-highlighter: rouge
 :toc: macro
 :toclevels: 2
@@ -35,13 +35,12 @@ Use whichever you prefer -- both achieve the same result.
 
 === OpenShift web console
 
-Click the *Console* tab on the right side of this lab interface.
+Click the *OpenShift Console* tab on the right side of this lab interface.
 
 Log in with these credentials:
 
 * *Username*: `{user}`
 * *Password*: `{password}`
-* *Console URL*: {openshift_console_url}
 
 TIP: If the left navigation panel is not visible after logging in, click the *≡*
 icon in the top-left corner to expand it.
@@ -59,12 +58,13 @@ Log in to the cluster:
 
 [source,role="execute",subs="attributes+"]
 ----
-oc login {openshift_api_url} --username {user} --password {password}
+oc login {openshift_api_url} \
+  --username {user} \
+  --password {password}
 ----
 
-[%collapsible]
-.Expected output
-====
+_Expected output:_
+
 [subs="attributes+"]
 ----
 Login successful.
@@ -76,7 +76,6 @@ You have access to the following projects and can switch between them with 'oc p
 
 Using project "{user}-datasphere".
 ----
-====
 
 === Your lab projects
 
@@ -103,177 +102,180 @@ the map update in real time. The application runs as three components:
 A pre-deployed DataSphere instance is already running in your `{user}-datasphere` project.
 Open it now to see what you'll be deploying and managing in this lab.
 
-=== Step 0.1: Open the pre-deployed DataSphere
-
-[%collapsible]
-.Using the Terminal (CLI)
-====
+[#step-0-1,start=1]
+. **Open the pre-deployed DataSphere**
++
+**Using the Terminal (CLI)**
++
 [source,role="execute",subs="attributes+"]
 ----
 oc get route datasphere-ui -n {user}-datasphere
 ----
-
++
 Copy the URL from the `HOST` column and open it in a new browser tab.
-====
-
-[%collapsible]
-.Using the Web Console
-====
++
+**Using the Web Console**
++
 In the OpenShift console, click *`{user}-datasphere`* in the project list.
 In the left navigation, expand *Networking* and click *Routes*.
 Click the URL in the *Location* column for `datasphere-ui`.
-
 // SCREENSHOT NEEDED: Networking → Routes in {user}-datasphere showing the datasphere-ui route with its URL in the Location column
++
 image::lab-03-routes-datasphere-ui.png[Routes list in user-datasphere showing datasphere-ui route and URL]
-====
-
++
 In this lab you won't run `oc` commands or `helm install` to deploy DataSphere.
 Instead, you'll tell ArgoCD where your Helm chart lives in Gitea -- and ArgoCD
 handles deployment, updates, and drift correction automatically from that point on.
 
-=== Step 0.2: Log in to ArgoCD
-
+[#step-0-2,start=2]
+. **Log in to ArgoCD**
++
 Click the *ArgoCD* tab on the right side of this lab interface.
-
++
 Click *Log in via OpenShift* and use your existing lab credentials:
-
++
 * *Username*: `{user}`
 * *Password*: `{password}`
-
++
 If an *Authorize Access* page appears, click *Allow selected permissions* to continue.
-
++
 NOTE: ArgoCD uses your OpenShift login -- no separate account needed.
 The same credentials that work in the OpenShift console work here.
-
 // SCREENSHOT NEEDED: ArgoCD login page showing the "Log in via OpenShift" button
++
 image::lab-03-00-argocd-login.png[ArgoCD login page showing the Log in via OpenShift button]
-
++
 TIP: To open ArgoCD in a separate browser window instead, use this URL:
 `https://argocd-server-{user}-gitops.{openshift_cluster_ingress_domain}`
 
 == Section 1: Your ArgoCD instance (3 minutes)
 
-=== Step 1.1: Confirm your ArgoCD instance is empty
-
+[#step-1-1,start=1]
+. **Confirm your ArgoCD instance is empty**
++
 After logging in, you'll see the ArgoCD dashboard with no applications listed.
 That's expected -- your ArgoCD instance starts empty. You'll register the first
 application in Section 2.
-
++
 ArgoCD is a *GitOps controller*: a process that runs inside the cluster, watches
 one or more Git repositories, and continuously reconciles the cluster state to match
 what's declared in Git. When you tell ArgoCD about a Git repository, it creates an
 *Application* -- a link between a Git source and a cluster destination. ArgoCD polls
 that source on a regular interval and applies any changes it finds.
-
++
 image::lab-03-01-argocd-empty.png[ArgoCD dashboard showing no applications]
-
++
 Your ArgoCD instance manages only your own namespaces -- it cannot see or affect
 other students' resources. Let's give it something to manage.
 
 == Section 2: Deploy DataSphere under GitOps management (10 minutes)
 
 Rather than running `oc` commands, you're going to point ArgoCD at your Gitea
-repository and let it do the deployment. The Helm chart you used in Module 1's
+repository and let it do the deployment. The Helm chart you used in Part 1's
 `helm install` step lives in your `datasphere-gitops` repository in Gitea -- ArgoCD
 just needs to know where to find it.
 
-=== Step 2.1: Create the Application
-
+[#step-2-1,start=1]
+. **Create the Application**
++
 In ArgoCD, click *+ New App* in the top left.
-
++
 A form panel opens on the right. Fill it in as follows:
-
-==== General
-
++
+**General**
++
 [cols="1,2",options="header"]
++
 |===
 | Field | Value
 | *Application Name* | `datasphere`
 | *Project Name* | `lab`
 | *Sync Policy* | Change the dropdown from *Manual* to *Automatic*
 |===
-
++
 After selecting Automatic, 3 checkboxes appear. Check *Self Heal*:
-
++
 * *Enable Auto-Sync*: already checked
 * *Prune Resources*: leave unchecked (ArgoCD won't delete resources that are removed from Git)
 * *Self Heal*: check this (if someone changes the cluster directly, ArgoCD corrects it)
-
++
 You'll see what Self Heal does in Section 4.
-
-==== Source
-
++
+**Source**
++
 [cols="1,2",options="header"]
++
 |===
 | Field | Value
 | *Repository URL* | `pass:a[{gitea_url}/{user}/datasphere-gitops]`
 | *Revision* | `HEAD`
 | *Path* | `.`
 |===
-
-==== Destination
-
++
+**Destination**
++
 [cols="1,2",options="header"]
++
 |===
 | Field | Value
 | *Cluster URL* | `\https://kubernetes.default.svc`
 | *Namespace* | `{user}-gitops`
 |===
-
++
 Scroll down and click *Create*.
-
++
 image::lab-03-02-argocd-new-app-form.png[ArgoCD new application form filled in with datasphere details]
 
-=== Step 2.2: Watch it sync
-
+[#step-2-2,start=2]
+. **Watch it sync**
++
 After creation, the Application tile appears on the dashboard. The status shows
 *Syncing* as ArgoCD fetches your repository, renders the Helm chart, and applies
 the resulting resources to `{user}-gitops`.
-
++
 image::lab-03-03-argocd-syncing.png[ArgoCD application tile showing Syncing status]
-
++
 Within about 60 seconds, the status changes to *Synced* and *Healthy*:
-
++
 image::lab-03-04-argocd-synced.png[ArgoCD application tile showing Synced and Healthy status]
-
++
 Click the *datasphere* application tile to open its detail view. You'll see every
 resource ArgoCD deployed: 3 Deployments, 3 Services, 1 Route, 1 HPA, and the
 ConfigMaps that configure them. This is your full DataSphere stack, declared in
 Git and reconciled here automatically.
-
++
 image::lab-03-05-argocd-resource-tree.png[ArgoCD resource tree showing all DataSphere resources]
-
++
 While you're here, notice the left sidebar navigation:
-
++
 * *Applications*: the list of Git-managed deployments -- the `datasphere` tile you just created
 * *Settings*: where repositories, clusters, and projects are configured
-
++
 The *SYNC STATUS* and *HEALTH STATUS* badges on the tile tell you at a glance
 whether Git and the cluster agree, and whether the deployed resources are functioning.
 You'll watch both change as the lab progresses.
 
-=== Step 2.3: Verify the deployment
-
+[#step-2-3,start=3]
+. **Verify the deployment**
++
 Use either the CLI or the web console to confirm the pods are running:
-
-[%collapsible]
-.Using the Terminal (CLI)
-====
++
+**Using the Terminal (CLI)**
++
 Switch to your gitops project and check what's running:
-
++
 [source,role="execute",subs="attributes+"]
 ----
 oc project {user}-gitops
 ----
-
++
 [source,role="execute"]
 ----
 oc get pods
 ----
-
-[%collapsible]
-.Expected output
-=====
++
+_Expected output:_
++
 ----
 NAME                                READY   STATUS    RESTARTS   AGE
 argocd-application-controller-0     1/1     Running   0          10m
@@ -285,39 +287,36 @@ datasphere-api-7d464fc7c4-xxxxx     1/1     Running   0          2m
 datasphere-redis-69c8864976-xxxxx   1/1     Running   0          2m
 datasphere-ui-597f67c7bc-xxxxx      1/1     Running   0          2m
 ----
-=====
-
++
 You'll see 8 pods in total. The 5 `argocd-*` pods are your personal ArgoCD
 instance -- it lives in the same project so it can manage resources here
 directly. The 3 `datasphere-*` pods are the application ArgoCD just deployed.
-====
-
-[%collapsible]
-.Using the Web Console
-====
++
+**Using the Web Console**
++
 In the OpenShift console, click the *Project* dropdown at the top of the page
 and select *{user}-gitops*.
-
++
 In the left navigation, click *Workloads* → *Pods*.
-
++
 image::lab-03-06-pods-running-gitops-lab.png[Pods list in the gitops project showing all 3 DataSphere pods in Running status]
-
++
 You'll see 8 pods in total. The 5 `argocd-*` pods are your personal ArgoCD
 instance -- it lives in the same project so it can manage resources here
 directly. The 3 `datasphere-*` pods are the application ArgoCD just deployed.
-====
-
++
 NOTE: In this lab, each student gets their own ArgoCD instance for isolation.
 In a real cluster, you would typically run a single ArgoCD instance that manages
 applications across all namespaces.
 
-=== Step 2.4: Open the application
-
+[#step-2-4,start=4]
+. **Open the application**
++
 Open the DataSphere app that ArgoCD just deployed:
-
++
 link:https://datasphere-ui-{user}-gitops.{openshift_cluster_ingress_domain}/[https://datasphere-ui-{user}-gitops.{openshift_cluster_ingress_domain}/, window=_blank]
-
-This looks identical to the DataSphere you opened in Step 0.1 -- and that's the point.
++
+This looks identical to the DataSphere you opened in <<step-0-1,Step 0.1>> -- and that's the point.
 It's the same application, but this is a *separate, independent deployment* in `{user}-gitops`,
 managed entirely by ArgoCD. The pre-deployed instance in `{user}-datasphere` was installed
 by automation; this one was deployed from your Git repository. From here on, every change
@@ -332,44 +331,46 @@ You're going to add one.
 This is the core GitOps workflow: edit a file in Git, commit it, and the cluster
 updates itself. No `oc apply`. No Helm commands. Just a commit.
 
-=== Step 3.1: Open your Gitea repository
-
+[#step-3-1,start=1]
+. **Open your Gitea repository**
++
 Click the *Gitea* tab on the right side of this lab interface and log in:
-
++
 * *Username*: `{user}`
 * *Password*: `{password}`
-
++
 Once logged in, your repositories are listed on the dashboard. Click *datasphere-gitops*.
-
 // SCREENSHOT NEEDED: Gitea dashboard after login showing the user's repositories with datasphere-gitops visible
++
 image::lab-03-gitea-dashboard.png[Gitea dashboard showing datasphere-gitops repository in the user's repo list]
-
++
 TIP: You can also go directly to your repository:
 link:{gitea_url}/{user}/datasphere-gitops[{gitea_url}/{user}/datasphere-gitops, window=_blank]
-
 // SCREENSHOT NEEDED: Gitea repository view for {user}/datasphere-gitops showing the file list (values.yaml visible)
++
 image::lab-03-gitea-repo.png[Gitea datasphere-gitops repository showing values.yaml in the file list]
-
++
 This is the Helm chart that ArgoCD used to deploy DataSphere. ArgoCD watches
 this repository directly -- any edits you commit here are picked up on the next
 sync and applied to `{user}-gitops` automatically.
 
-=== Step 3.2: Edit values.yaml
-
+[#step-3-2,start=2]
+. **Edit values.yaml**
++
 Click `values.yaml` in the file list.
-
++
 image::lab-03-09-gitea-values-yaml-edit.png[Gitea file view showing values.yaml with the pencil edit icon in the top-right corner]
-
++
 Click the *pencil icon* (Edit this file) in the top-right corner of the file view.
-
++
 Find the `extraDatacenters: []` line in the `api:` section.
-
++
 Replace `extraDatacenters: []` with the following block.
-
++
 IMPORTANT: Use *2 spaces* per indent level -- not tabs. The Gitea editor may default to
 4-space tabs, so type the spaces manually or adjust the editor settings. YAML will break
 if the indentation is wrong.
-
++
 [source,yaml,role="copypaste"]
 ----
   extraDatacenters:
@@ -383,81 +384,80 @@ if the indentation is wrong.
       base_capacity_pct: 45
       base_workload_count: 892
 ----
-
++
 The `extraDatacenters` key must be indented 2 spaces under `api:` to match the
 rest of the file.
 
-=== Step 3.3: Commit the change
-
+[#step-3-3,start=3]
+. **Commit the change**
++
 Scroll down to the *Commit Changes* section. Enter a commit message:
-
++
 [source,role="copypaste"]
 ----
 Add MEA Hub (Nairobi) -- bring Middle East and Africa region online
 ----
-
++
 Leave all other settings at their defaults and click *Commit Changes*.
-
 // SCREENSHOT NEEDED: Gitea Commit Changes section with the commit message filled in, before clicking Commit Changes
++
 image::lab-03-gitea-commit.png[Gitea commit form showing the commit message filled in and the Commit Changes button]
 
-=== Step 3.4: Watch ArgoCD detect and apply the change
-
+[#step-3-4,start=4]
+. **Watch ArgoCD detect and apply the change**
++
 Switch back to the *ArgoCD* tab. ArgoCD polls your repository every 3 minutes --
 it may already be detecting the change. If the application is not already showing
 *OutOfSync* or *Syncing*, click *Refresh* on the datasphere Application tile to
 trigger an immediate check.
-
++
 Within seconds of the refresh, the status changes to *OutOfSync* -- ArgoCD has
 detected that the Git state no longer matches the cluster state.
-
++
 image::lab-03-07-argocd-out-of-sync.png[ArgoCD showing OutOfSync status after the Gitea commit]
-
++
 With auto-sync enabled, ArgoCD immediately begins reconciling. You'll see the
 status move through *Syncing* and back to *Synced*. The ConfigMap change triggers
 a rolling restart of the API pod: ArgoCD handles the restart automatically as part
 of the sync.
-
++
 image::lab-03-10-argocd-synced-after-change.png[ArgoCD showing Synced and Healthy status after the MEA Hub commit was applied]
 
-=== Step 3.5: Verify on the DataSphere map
-
-Reload the link:https://datasphere-ui-{user}-gitops.{openshift_cluster_ingress_domain}/[DataSphere app, window=_blank] you opened in Step 2.4. A new hub dot appears in East Africa.
+[#step-3-5,start=5]
+. **Verify on the DataSphere map**
++
+Reload the link:https://datasphere-ui-{user}-gitops.{openshift_cluster_ingress_domain}/[DataSphere app, window=_blank] you opened in <<step-2-4,Step 2.4>>. A new hub dot appears in East Africa.
 Backbone arcs connect Nairobi to all other major hubs globally.
-
 // SCREENSHOT NEEDED: DataSphere app showing the MEA Hub (Nairobi) as a new major hub in East Africa with backbone arcs connecting it to other major hubs
++
 image::lab-03-datasphere-mea-hub.png[DataSphere map showing the new MEA Hub major datacenter in Nairobi with backbone arcs to other major hubs]
-
++
 You made 1 commit. ArgoCD handled the rest.
-
++
 If you want to confirm the change landed in the cluster, the CLI can show you
 exactly what ArgoCD wrote to the ConfigMap:
-
-[%collapsible]
-.Using the Terminal (CLI)
-====
++
+**Using the Terminal (CLI)**
++
 [source,role="execute",subs="attributes+"]
 ----
 oc get configmap datasphere-config -n {user}-gitops -o jsonpath='{.data.extra_datacenters\.json}'
 ----
-
-[%collapsible]
-.Expected output
-=====
++
+_Expected output:_
++
 ----
 [{"id": "rh-mea", "display_name": "MEA Hub", "city": "Nairobi", ...}]
 ----
-=====
-====
-
-=== What just happened
-
++
+**What just happened**
++
 When you committed `values.yaml`, Git recorded the change with your username,
 a timestamp, and the commit message you wrote. ArgoCD detected the new commit,
 re-rendered the Helm chart with the updated values, and applied only the resources
 that changed -- in this case, the `datasphere-config` ConfigMap. The API pod
 restarted to pick up the new ConfigMap contents.
-
++
 Every step is traceable. If you need to roll back, you revert the commit -- ArgoCD
 applies the previous state. No manual intervention, no "I remember running some
 command last week."
@@ -472,69 +472,63 @@ changes automatically.
 
 Let's see it.
 
-=== Step 4.1: Make a direct change to the cluster
-
+[#step-4-1,start=1]
+. **Make a direct change to the cluster**
++
 Scale the API deployment down to 0 replicas directly, bypassing Git:
-
++
 [source,role="execute",subs="attributes+"]
 ----
 oc scale deployment datasphere-api --replicas=0 -n {user}-gitops
 ----
-
-[%collapsible]
-.Expected output
-====
++
+_Expected output:_
++
 ----
 deployment.apps/datasphere-api scaled
 ----
-====
 
-=== Step 4.2: Watch ArgoCD respond
-
+[#step-4-2,start=2]
+. **Watch ArgoCD respond**
++
 Switch back to the *ArgoCD* tab. ArgoCD continuously compares the cluster state
 against Git -- with Self Heal enabled, it checks frequently and will detect the
 scaling change on its own. If the application is not already showing *OutOfSync*,
 click *Refresh* to trigger an immediate check.
-
++
 The status shows *OutOfSync*: the cluster has 0 API replicas, but
 `values.yaml` in Git says 1. ArgoCD knows what Git declared, and it knows what the
 cluster has -- and those don't match.
-
++
 Because *Self Heal* is enabled, ArgoCD restores the API to 1 replica automatically
 within the next sync cycle. Optionally, watch it come back using either the CLI
 or the web console:
-
-[%collapsible]
-.Using the Terminal (CLI)
-====
++
+**Using the Terminal (CLI)**
++
 [source,role="execute",subs="attributes+"]
 ----
 oc get pods -n {user}-gitops
 ----
-
-[%collapsible]
-.Expected output
-=====
++
+_Expected output:_
++
 ----
 NAME                                READY   STATUS    RESTARTS   AGE
 datasphere-api-7d464fc7c4-xxxxx     1/1     Running   0          15s
 datasphere-redis-69c8864976-xxxxx   1/1     Running   0          15m
 datasphere-ui-597f67c7bc-xxxxx      1/1     Running   0          15m
 ----
-=====
-====
-
-[%collapsible]
-.Using the Web Console
-====
++
+**Using the Web Console**
++
 In the console, switch to the *{user}-gitops* project and click
 *Workloads* → *Pods*. Watch the `datasphere-api` pod return to *Running* status.
-
++
 image::lab-03-12-console-api-pod-restored.png[Pods list showing datasphere-api back in Running status after ArgoCD Self Heal restored it]
-====
-
++
 The API pod is back. You didn't touch it -- ArgoCD matched the cluster to Git.
-
++
 If you want to scale the API to 0 permanently, there's one way to do it: commit
 a change to `values.yaml` that sets `api.replicas: 0`. Then Git reflects your
 intent, and the cluster follows.
@@ -555,6 +549,7 @@ Gitea repository. Both work -- but only the second one has a history.
 == Summary
 
 [cols="1,2",options="header"]
+
 |===
 | What you did | How it worked
 
