@@ -35,7 +35,7 @@ Use whichever you prefer -- both achieve the same result.
 
 === OpenShift web console
 
-Click the *Console* tab on the right side of this lab interface.
+Click the *OpenShift Console* tab on the right side of this lab interface.
 
 Log in with these credentials:
 
