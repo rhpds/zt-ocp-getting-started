@@ -1,6 +1,6 @@
 ---
 site:
-  title: Getting Started with OpenShift
+  title: Getting Started with OpenShift - Part One
   start_page: modules::index.adoc
 
 content:

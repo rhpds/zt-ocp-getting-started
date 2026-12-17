@@ -1,5 +1,5 @@
 name: modules
-title: OCP4 Getting Started Workshop - Part 1
+title: OCP4 Getting Started Workshop Part 1 of 3
 version: master
 nav:
   - modules/ROOT/nav.adoc
