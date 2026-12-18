@@ -44,7 +44,6 @@
     datasphere_ns: "{{ tenant_user }}-datasphere"
     lab_ns: "{{ tenant_user }}-lab"
     helm_ns: "{{ tenant_user }}-lab-helm"
-    terminal_ns: "{{ tenant_user }}-terminal"
     bootstrap_app: "bootstrap-tenant-{{ tenant_guid }}"
     datasphere_app: "datasphere-{{ tenant_user | lower }}"
     gitea_repos_app: "gitea-user-repos-{{ tenant_user | lower }}"
@@ -57,7 +56,6 @@
       - "{{ datasphere_ns }}"
       - "{{ lab_ns }}"
       - "{{ helm_ns }}"
-      - "{{ terminal_ns }}"
       - "{{ showroom_ns }}"
     routes:
       - name: OpenShift console
